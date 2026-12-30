@@ -2,6 +2,9 @@
 
 An interactive 3D CAD and physics simulation (`index.html`) exploring a high-frequency, low-inertia **three-wheel friction-driven spherical ball joint** engineered to produce the dynamic variable-pitch figure-8 flapping kinematics of an Arrakeen ornithopter.
 
+[https://graphadvantage.github.io/dune-ornithopter-drive/](https://graphadvantage.github.io/dune-ornithopter-drive/)
+
+
 ## Literary & Cinematic Inspiration
 
 * **Frank Herbert's *Dune* (1965):** In Herbert's novel, ornithopters (*'thopters*) are described as agile, insect-like craft that *"hum softly on standby like a somnolent insect,"* capable of sustained wingbeat flight, hovering, rapid vectoring, and folding their articulated blades against the hull (*"snicked in to beetle stubs"*) during high-speed dives.
