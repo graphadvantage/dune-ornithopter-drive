@@ -1497,16 +1497,6 @@ function Widget() {
     statorRing.rotation.x = Math.PI / 2;
     statorRing.position.y = statorRingY;
     driveAssemblyGroup.add(statorRing);
-    const collarGeo = new THREE.CylinderGeometry(
-      sphereRadius * 1.14,
-      sphereRadius * 1.14,
-      0.34,
-      40,
-      1,
-      true
-    );
-    const collarMesh = new THREE.Mesh(collarGeo, matHousingDark);
-    driveAssemblyGroup.add(collarMesh);
     const pillarAngles = [Math.PI / 3, Math.PI, 5 * Math.PI / 3];
     pillarAngles.forEach((ang) => {
       const pillar = new THREE.Mesh(
@@ -1527,17 +1517,34 @@ function Widget() {
       matSphere
     );
     ballJointGroup.add(centralSphere);
-    const eqBand = new THREE.Mesh(
+    const matXAxisBand = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      roughness: 0.85,
+      metalness: 0
+    });
+    const matYAxisBand = new THREE.MeshStandardMaterial({
+      color: 0x22c55e,
+      roughness: 0.85,
+      metalness: 0
+    });
+    // A torus starts in XY, so its perpendicular axis is Z.
+    const yAxisBand = new THREE.Mesh(
       new THREE.TorusGeometry(sphereRadius + 8e-3, 0.018, 12, 48),
+      matYAxisBand
+    );
+    yAxisBand.rotation.x = Math.PI / 2;
+    ballJointGroup.add(yAxisBand);
+    const zAxisBand = new THREE.Mesh(
+      new THREE.TorusGeometry(sphereRadius + 8e-3, 0.015, 12, 48),
       matEquatorialBand
     );
-    eqBand.rotation.x = Math.PI / 2;
-    ballJointGroup.add(eqBand);
-    const meridianBand = new THREE.Mesh(
+    ballJointGroup.add(zAxisBand);
+    const xAxisBand = new THREE.Mesh(
       new THREE.TorusGeometry(sphereRadius + 8e-3, 0.015, 12, 48),
-      matHousingDark
+      matXAxisBand
     );
-    ballJointGroup.add(meridianBand);
+    xAxisBand.rotation.y = Math.PI / 2;
+    ballJointGroup.add(xAxisBand);
     const wingRootCollar = new THREE.Mesh(
       new THREE.CylinderGeometry(0.18, 0.24, 0.35, 24),
       matSpar
@@ -1675,75 +1682,145 @@ function Widget() {
     };
     const traceSamples = 140;
     const tracePositions = new Float32Array(traceSamples * 3);
+    const traceColors = new Float32Array(traceSamples * 3);
+    const traceContributions = new Float32Array(traceSamples);
     const traceGeo = new THREE.BufferGeometry();
+    traceGeo.setAttribute("color", new THREE.BufferAttribute(traceColors, 3));
     traceGeo.setAttribute(
       "position",
       new THREE.BufferAttribute(tracePositions, 3)
     );
-    const traceMat = new THREE.LineBasicMaterial({
-      color: 16347926
+    // Render the trace as a narrow screen-space ribbon: WebGL's native line
+    // width is limited to one pixel on many desktop and mobile browsers.
+    const traceRibbonGeo = new THREE.BufferGeometry();
+    const traceRibbonPositions = new THREE.BufferAttribute(new Float32Array(traceSamples * 6), 3)
+      .setUsage(THREE.DynamicDrawUsage);
+    const traceRibbonColors = new THREE.BufferAttribute(new Float32Array(traceSamples * 6), 3)
+      .setUsage(THREE.DynamicDrawUsage);
+    traceRibbonGeo.setAttribute("position", traceRibbonPositions);
+    traceRibbonGeo.setAttribute("color", traceRibbonColors);
+    const traceRibbonIndices = [];
+    for (let i = 0; i < traceSamples; i++) {
+      const a = i * 2;
+      const b = ((i + 1) % traceSamples) * 2;
+      traceRibbonIndices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+    traceRibbonGeo.setIndex(traceRibbonIndices);
+    const traceMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+      depthWrite: false
     });
-    const figure8Line = new THREE.LineLoop(traceGeo, traceMat);
+    const tracePowerColor = new THREE.Color(0x22c55e);
+    const traceRecoveryColor = new THREE.Color(0xeab308);
+    const traceBrakingColor = new THREE.Color(0xef4444);
+    const figure8Line = new THREE.Mesh(traceRibbonGeo, traceMat);
+    figure8Line.frustumCulled = false;
     modelGroup.add(figure8Line);
     const tipBead = new THREE.Mesh(
-      new THREE.SphereGeometry(0.085, 16, 16),
-      new THREE.MeshStandardMaterial({
-        color: 16347926,
-        roughness: 0.85,
-        metalness: 0
+      new THREE.SphereGeometry(0.11, 16, 16),
+      new THREE.MeshBasicMaterial({
+        color: 0xeab308,
+        toneMapped: false
       })
     );
+    const tipBeadNextColor = new THREE.Color();
     modelGroup.add(tipBead);
+    const traceScreenPositions = new Float64Array(traceSamples * 3);
+    const traceScreenPoint = new THREE.Vector3();
+    const traceRibbonPoint = new THREE.Vector3();
+    const traceMobileMedia = window.matchMedia("(max-width: 639px)");
+    const updateTraceAppearance = () => {
+      const viewWidth = Math.max(1, canvas.clientWidth);
+      const viewHeight = Math.max(1, canvas.clientHeight);
+      const mobile = traceMobileMedia.matches;
+      const strokePixels = mobile ? 3 : 2.25;
+      camera.updateMatrixWorld(true);
+      for (let i = 0; i < traceSamples; i++) {
+        traceScreenPoint.fromBufferAttribute(traceGeo.getAttribute("position"), i).project(camera);
+        traceScreenPositions[i * 3] = traceScreenPoint.x;
+        traceScreenPositions[i * 3 + 1] = traceScreenPoint.y;
+        traceScreenPositions[i * 3 + 2] = traceScreenPoint.z;
+      }
+      for (let i = 0; i < traceSamples; i++) {
+        const prev = ((i + traceSamples - 1) % traceSamples) * 3;
+        const next = ((i + 1) % traceSamples) * 3;
+        const dx = (traceScreenPositions[next] - traceScreenPositions[prev]) * viewWidth;
+        const dy = (traceScreenPositions[next + 1] - traceScreenPositions[prev + 1]) * viewHeight;
+        const length = Math.hypot(dx, dy) || 1;
+        const offsetX = -dy / length * strokePixels / viewWidth;
+        const offsetY = dx / length * strokePixels / viewHeight;
+        for (let side = 0; side < 2; side++) {
+          const sign = side === 0 ? -1 : 1;
+          traceRibbonPoint.set(
+            traceScreenPositions[i * 3] + sign * offsetX,
+            traceScreenPositions[i * 3 + 1] + sign * offsetY,
+            traceScreenPositions[i * 3 + 2]
+          ).unproject(camera);
+          const vertex = i * 2 + side;
+          traceRibbonPositions.setXYZ(vertex, traceRibbonPoint.x, traceRibbonPoint.y, traceRibbonPoint.z);
+          traceRibbonColors.setXYZ(vertex, traceColors[i * 3], traceColors[i * 3 + 1], traceColors[i * 3 + 2]);
+        }
+      }
+      traceRibbonPositions.needsUpdate = true;
+      traceRibbonColors.needsUpdate = true;
+      // Keep the slightly enlarged marker legible when the mobile camera fits
+      // a long wing or the user zooms out, without shrinking it below its base size.
+      traceScreenPoint.copy(tipBead.position).applyMatrix4(camera.matrixWorldInverse);
+      const projectionHeightPixels = Math.min(viewHeight, viewWidth / camera.aspect);
+      const unitsPerPixel = 2 * Math.max(camera.near, -traceScreenPoint.z)
+        * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / projectionHeightPixels;
+      const minMarkerRadiusPixels = mobile ? 3.5 : 4;
+      tipBead.scale.setScalar(Math.max(1, minMarkerRadiusPixels * unitsPerPixel / 0.11));
+    };
     const airflowGroup = new THREE.Group();
     airflowGroup.visible = showAirflowRef.current;
     modelGroup.add(airflowGroup);
     sceneObjectsRef.current.airflowGroup = airflowGroup;
-    const streamlineSegments = 20;
-    const streamlines = [];
-    const spanStations = [0.24, 0.42, 0.58, 0.74, 0.88, 0.99];
-    const layerOffsets = [
-      { dy: 0.22, dz: -0.1 },
-      { dy: 0, dz: 0 },
-      { dy: -0.22, dz: 0.08 }
-    ];
-    const streamHeadGeo = new THREE.ConeGeometry(0.044, 0.13, 12);
-    spanStations.forEach((spanT, sIdx) => {
-      layerOffsets.forEach((layer, lIdx) => {
-        const positions = new Float32Array(streamlineSegments * 3);
-        const colors = new Float32Array(streamlineSegments * 3);
-        const geo = new THREE.BufferGeometry();
-        const posAttr = new THREE.BufferAttribute(positions, 3);
-        const colAttr = new THREE.BufferAttribute(colors, 3);
-        geo.setAttribute("position", posAttr);
-        geo.setAttribute("color", colAttr);
-        const mat = new THREE.LineBasicMaterial({
-          vertexColors: true,
-          transparent: true,
-          opacity: 0.72
-        });
-        const line = new THREE.Line(geo, mat);
-        line.frustumCulled = false;
-        airflowGroup.add(line);
-        const headMat = new THREE.MeshBasicMaterial({
-          color: 165063,
-          transparent: true,
-          opacity: 0.75
-        });
-        const headCone = new THREE.Mesh(streamHeadGeo, headMat);
-        airflowGroup.add(headCone);
-        streamlines.push({
-          line,
-          posAttr,
-          colAttr,
-          headCone,
-          headMat,
-          spanT,
-          verticalOffset: layer.dy,
-          chordOffset: layer.dz,
-          phaseSeed: sIdx * 1.15 + lIdx * 2.09
-        });
+    const airflowSegments = 40;
+    const airflowSpanSamples = 24;
+    const airflowStations = [];
+    const airflowGeo = new THREE.BufferGeometry();
+    const airflowPosAttr = new THREE.BufferAttribute(
+      new Float32Array(airflowSpanSamples * airflowSegments * 3), 3
+    ).setUsage(THREE.DynamicDrawUsage);
+    const airflowColorAttr = new THREE.BufferAttribute(
+      new Float32Array(airflowSpanSamples * airflowSegments * 4), 4
+    ).setUsage(THREE.DynamicDrawUsage);
+    const airflowSpeeds = new Float32Array(airflowSpanSamples * airflowSegments);
+    airflowGeo.setAttribute("position", airflowPosAttr);
+    airflowGeo.setAttribute("color", airflowColorAttr);
+    const airflowIndices = [];
+    for (let station = 0; station < airflowSpanSamples; station++) {
+      const spanT = THREE.MathUtils.lerp(0.24, 0.99, station / (airflowSpanSamples - 1));
+      airflowStations.push({
+        spanT,
+        vertexOffset: station * airflowSegments,
+        // Keep the sheet above the opaque wing rather than inside its skin.
+        verticalOffset: 0.35,
+        chordOffset: 0,
+        phaseSeed: station / (airflowSpanSamples - 1) * 5 * 1.15
       });
+      if (station === airflowSpanSamples - 1) continue;
+      for (let segment = 0; segment < airflowSegments - 1; segment++) {
+        const a = station * airflowSegments + segment;
+        const b = a + airflowSegments;
+        airflowIndices.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    airflowGeo.setIndex(airflowIndices);
+    const airflowMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.66,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+      depthWrite: false
     });
+    const airflowSurface = new THREE.Mesh(airflowGeo, airflowMat);
+    airflowSurface.frustumCulled = false;
+    airflowGroup.add(airflowSurface);
     const thrustArrowGroup = new THREE.Group();
     thrustArrowGroup.visible = false;
     modelGroup.add(thrustArrowGroup);
@@ -1926,9 +2003,17 @@ function Widget() {
     const tempEuler = new THREE.Euler();
     const computeThrustLimitEnvelope = (vx, vz, freqHz, spanScale, limitGrams) => {
       const freqScale = 0.65 + freqHz / 8 * 0.35;
-      const thrustZGrams = (-vx * 14.5 - Math.sign(vx) * vx * vx * 1.6) * freqScale * spanScale;
-      const thrustYGrams = (vz * 21 + Math.sign(vz) * vz * vz * 2.1) * freqScale * spanScale;
-      const maneuverThrustGrams = Math.hypot(thrustYGrams, thrustZGrams);
+      // World velocity is (0, climb, -forward). The displayed thrust is the
+      // opposite reaction applied to the air, not the force acting on the wing.
+      const forwardThrustGrams = (Math.abs(vx) * 14.5 + vx * vx * 1.6) * freqScale * spanScale;
+      const verticalThrustGrams = (Math.abs(vz) * 21 + vz * vz * 2.1) * freqScale * spanScale;
+      const maneuverThrustGrams = Math.hypot(forwardThrustGrams, verticalThrustGrams);
+      // Preserve the empirical force magnitude, including for diagonal flight,
+      // while keeping its direction exactly opposite the world velocity.
+      const speed = Math.hypot(vx, vz);
+      const forcePerSpeed = speed > 0 ? maneuverThrustGrams / speed : 0;
+      const thrustYGrams = -vz * forcePerSpeed;
+      const thrustZGrams = vx * forcePerSpeed;
       if (limitGrams <= 0) {
         return {
           ampScale: 0,
@@ -1996,14 +2081,18 @@ function Widget() {
       const vWingZ = -rRef * Math.cos(sweepRad) * dSweepDt;
       const vAirY = -vz * 2.4 - vWingY;
       const inducedChordInflow = 1.65 * effectiveAmpScale + Math.abs(vx) * 2.4;
-      const effAirZ = vx >= -0.35 ? Math.max(0.85, inducedChordInflow - vWingZ * 0.65) : Math.min(-0.85, vx * 2.4 - vWingZ * 0.65);
-      const zeroAoAPitchRad = Math.atan2(-vAirY, effAirZ);
+      const flowDirection = vx < 0 ? -1 : 1;
+      const effAirZ = flowDirection * Math.max(0.85, inducedChordInflow - flowDirection * vWingZ * 0.65);
+      // Solve feathering in the inflow frame, then mirror it for reverse flow.
+      // Folding a negative-Z atan2 quadrant previously reversed the blade's AoA.
+      const zeroAoAPitchRad = Math.atan2(-vAirY, Math.abs(effAirZ));
       const peakStrokeRate = Math.max(
         0.05,
         THREE.MathUtils.degToRad(strokeAmpDeg) * omegaEff
       );
+      const strokeDirection = vz < 0 ? -1 : 1;
       const powerStrokeFactor = THREE.MathUtils.clamp(
-        -dStrokeDt / peakStrokeRate,
+        -dStrokeDt * strokeDirection / peakStrokeRate,
         -1,
         1
       );
@@ -2018,9 +2107,9 @@ function Widget() {
         recoveryAoADeg,
         basePowerAoADeg,
         powerBlend
-      );
+      ) * strokeDirection;
       const aoaSign = effAirZ >= 0 ? 1 : -1;
-      const rawTargetPitchRad = zeroAoAPitchRad + aoaSign * THREE.MathUtils.degToRad(targetAoADeg);
+      const rawTargetPitchRad = aoaSign * (zeroAoAPitchRad + THREE.MathUtils.degToRad(targetAoADeg));
       const sinPitch = Math.sin(rawTargetPitchRad);
       const cosPitch = Math.cos(rawTargetPitchRad);
       const continuousPitchRad = Math.atan2(
@@ -2064,7 +2153,11 @@ function Widget() {
         quat: tempQuat,
         tipBendY,
         tipSweepZ,
-        tipTwistRad
+        tipTwistRad,
+        // Expose the existing relative-airflow estimate for trace visualization.
+        relativeAirY: vAirY,
+        relativeAirZ: effAirZ,
+        powerBlend
       };
     };
     const rebuildFigure8Trace = (pitchAmpDeg, vx, vz, spanScale, freqHz = flapFreqRef.current, limitGrams = thrustLimitGramsRef.current) => {
@@ -2072,9 +2165,21 @@ function Widget() {
         "position"
       );
       const pt = new THREE.Vector3();
+      const normal = new THREE.Vector3();
+      const relativeAir = new THREE.Vector3();
+      const thrustDirection = new THREE.Vector3();
+      const envelope = computeThrustLimitEnvelope(vx, vz, freqHz, spanScale, limitGrams);
+      // In hover, classify supporting lift by its downward reaction on the air.
+      // This trace reference does not add any net directional thrust or arrow.
+      if (vx === 0 && vz === 0) {
+        thrustDirection.set(0, -1, 0);
+      } else {
+        thrustDirection.set(0, envelope.thrustYGrams, envelope.thrustZGrams).normalize();
+      }
+      let peakContribution = 0;
       for (let i = 0; i < traceSamples; i++) {
         const p = i / traceSamples * Math.PI * 2;
-        const { quat, tipBendY, tipSweepZ } = computeKinematics(
+        const { quat, tipBendY, tipSweepZ, tipTwistRad, relativeAirY, relativeAirZ } = computeKinematics(
           p,
           pitchAmpDeg,
           vx,
@@ -2089,7 +2194,38 @@ function Widget() {
           tipSweepZ
         ).applyQuaternion(quat);
         posAttr.setXYZ(i, pt.x, pt.y, pt.z);
+        // Estimate reaction on the air at the representative span station.
+        // It is opposite the pressure force on the wing; compare like with like.
+        const referenceSpan = 0.72;
+        const twist = tipTwistRad * Math.pow(referenceSpan, 1.35);
+        // Differentiate the existing bend shape in physical span units. The
+        // sectional normal includes both bending/sweep slope and elastic twist.
+        const bendSlope = (3 * referenceSpan - 1.5 * referenceSpan * referenceSpan)
+          / (baseWingLength * spanScale);
+        const dyDx = tipBendY * bendSlope;
+        const dzDx = tipSweepZ * bendSlope;
+        normal.set(
+          -dyDx * Math.cos(twist) - dzDx * Math.sin(twist),
+          Math.cos(twist), Math.sin(twist)
+        ).normalize().applyQuaternion(quat);
+        relativeAir.set(0, relativeAirY, relativeAirZ);
+        const normalSpeed = relativeAir.dot(normal);
+        const contribution = envelope.ampScale > 1e-6
+          ? -normalSpeed * Math.abs(normalSpeed) * normal.dot(thrustDirection) : 0;
+        traceContributions[i] = contribution;
+        peakContribution = Math.max(peakContribution, Math.abs(contribution));
       }
+      // Feathered/near-neutral parts remain yellow. Classify the signed force
+      // contribution, rather than assigning colors to fixed halves of the cycle.
+      const neutralThreshold = Math.max(1e-6, peakContribution * 0.12);
+      const colorAttr = traceGeo.getAttribute("color");
+      for (let i = 0; i < traceSamples; i++) {
+        const contribution = traceContributions[i];
+        const color = contribution > neutralThreshold ? tracePowerColor
+          : contribution < -neutralThreshold ? traceBrakingColor : traceRecoveryColor;
+        colorAttr.setXYZ(i, color.r, color.g, color.b);
+      }
+      colorAttr.needsUpdate = true;
       posAttr.needsUpdate = true;
     };
     rebuildFigure8Trace(
@@ -2100,53 +2236,104 @@ function Widget() {
       flapFreqRef.current,
       thrustLimitGramsRef.current
     );
-    const driveBoundsMin = new THREE.Vector3(-2.8, -2.8, -2.8);
-    const driveBoundsMax = new THREE.Vector3(0.5, 2.8, 2.8);
+    // Center and frame the assembly, swept wing and trace only. Airflow may
+    // extend outside the viewport; the user can zoom out to see more of it.
+    modelGroup.updateMatrixWorld(true);
+    const driveFramingBounds = new THREE.Box3().setFromObject(driveAssemblyGroup).expandByScalar(0.3);
+    const framingBounds = driveFramingBounds.clone();
+    const currentWingBounds = new THREE.Box3();
+    const framingPoint = new THREE.Vector3();
+    const framingForward = new THREE.Vector3();
+    const framingRight = new THREE.Vector3();
+    const framingUp = new THREE.Vector3();
     const dynamicCenter = new THREE.Vector3();
     const targetDynamicCenter = new THREE.Vector3();
-    const computeAssemblyFraming = (spanScale, mode) => {
-      const tipX = wingSpanRootX + baseWingLength * spanScale;
-      const sweptXMax = tipX * 0.96;
-      const sweptYZ = Math.max(2.85, tipX * 0.54);
-      const minX = driveBoundsMin.x;
-      const maxX = Math.max(driveBoundsMax.x, sweptXMax);
-      const minY = Math.min(driveBoundsMin.y, -sweptYZ);
-      const maxY = Math.max(driveBoundsMax.y, sweptYZ);
-      const minZ = Math.min(driveBoundsMin.z, -sweptYZ);
-      const maxZ = Math.max(driveBoundsMax.z, sweptYZ);
-      const spanCenterBias = THREE.MathUtils.lerp(
-        0.46,
-        0.49,
-        THREE.MathUtils.clamp((spanScale - 1) / 9, 0, 1)
+    let framingSettingsKey = "";
+    let framingProjectionKey = "";
+    let framingMinDepth = Infinity;
+    const framingPlaneMax = new Float64Array(4);
+    const updateFramingBounds = () => {
+      const settingsKey = [wingLengthScaleRef.current, flapFreqRef.current,
+        forwardVelRef.current, climbVelRef.current, thrustLimitGramsRef.current].join(":");
+      if (settingsKey !== framingSettingsKey) {
+        framingSettingsKey = settingsKey;
+        framingBounds.copy(driveFramingBounds);
+      }
+      traceGeo.computeBoundingBox();
+      framingBounds.union(traceGeo.boundingBox);
+      currentWingBounds.setFromObject(wingSpanGroup, true);
+      framingBounds.union(currentWingBounds);
+      framingBounds.getCenter(targetDynamicCenter);
+    };
+    const computeAssemblyFraming = (orbitTheta = 0.62, orbitPhi = 1.05) => {
+      framingForward.set(
+        Math.sin(orbitPhi) * Math.sin(orbitTheta),
+        Math.cos(orbitPhi),
+        Math.sin(orbitPhi) * Math.cos(orbitTheta)
       );
-      targetDynamicCenter.set(
-        (minX + maxX) * spanCenterBias,
-        (minY + maxY) * 0.5,
-        (minZ + maxZ) * 0.5
+      framingRight.crossVectors(camera.up, framingForward).normalize();
+      framingUp.crossVectors(framingForward, framingRight).normalize();
+      const halfTanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+      const halfTanH = halfTanV * Math.max(0.01, camera.aspect);
+      const projectionKey = [orbitTheta, orbitPhi, camera.aspect, framingSettingsKey].join(":");
+      if (projectionKey !== framingProjectionKey) {
+        framingProjectionKey = projectionKey;
+        framingPlaneMax.fill(-Infinity);
+        framingMinDepth = Infinity;
+      }
+      const horizontalScale = halfTanH * 0.9;
+      const verticalScale = halfTanV * 0.84;
+      const includeFramingPoint = () => {
+        const depth = framingPoint.dot(framingForward);
+        framingMinDepth = Math.min(framingMinDepth, depth);
+        const horizontal = framingPoint.dot(framingRight) / horizontalScale;
+        const vertical = framingPoint.dot(framingUp) / verticalScale;
+        framingPlaneMax[0] = Math.max(framingPlaneMax[0], depth + horizontal);
+        framingPlaneMax[1] = Math.max(framingPlaneMax[1], depth - horizontal);
+        framingPlaneMax[2] = Math.max(framingPlaneMax[2], depth + vertical);
+        framingPlaneMax[3] = Math.max(framingPlaneMax[3], depth - vertical);
+      };
+      // Fit actual wing and path vertices rather than the empty corners of
+      // their combined world-space box. Retain their swept extent for this view.
+      for (let corner = 0; corner < 8; corner++) {
+        framingPoint.set(
+          corner & 1 ? driveFramingBounds.max.x : driveFramingBounds.min.x,
+          corner & 2 ? driveFramingBounds.max.y : driveFramingBounds.min.y,
+          corner & 4 ? driveFramingBounds.max.z : driveFramingBounds.min.z
+        );
+        includeFramingPoint();
+      }
+      const includeFramingGeometry = (geometry, matrixWorld) => {
+        const positions = geometry.getAttribute("position");
+        for (let i = 0; i < positions.count; i++) {
+          framingPoint.fromBufferAttribute(positions, i);
+          if (matrixWorld) framingPoint.applyMatrix4(matrixWorld);
+          includeFramingPoint();
+        }
+      };
+      includeFramingGeometry(traceGeo);
+      wingSpanGroup.traverse((object) => {
+        if (object.isMesh) includeFramingGeometry(object.geometry, object.matrixWorld);
+      });
+      const centerDepth = dynamicCenter.dot(framingForward);
+      const centerHorizontal = dynamicCenter.dot(framingRight) / horizontalScale;
+      const centerVertical = dynamicCenter.dot(framingUp) / verticalScale;
+      const fitRadius = Math.max(
+        framingPlaneMax[0] - centerDepth - centerHorizontal,
+        framingPlaneMax[1] - centerDepth + centerHorizontal,
+        framingPlaneMax[2] - centerDepth - centerVertical,
+        framingPlaneMax[3] - centerDepth + centerVertical
       );
-      const sizeX = maxX - minX;
-      const sizeY = maxY - minY;
-      const sizeZ = maxZ - minZ;
-      const effectiveSpan = mode === "top" ? Math.max(sizeY, sizeZ) * 1.15 : Math.hypot(sizeX * 0.72, sizeY * 0.54, sizeZ * 0.54);
-      const fovRad = THREE.MathUtils.degToRad(camera.fov);
-      const aspect = Math.max(0.6, camera.aspect || 16 / 9);
-      const halfTanV = Math.tan(fovRad / 2);
-      const halfTanH = halfTanV * aspect;
-      const fitDistV = effectiveSpan * 0.54 / halfTanV;
-      const fitDistH = effectiveSpan * 0.54 / halfTanH;
-      const baseDist = Math.max(fitDistV, fitDistH);
-      const viewFactor = mode === "top" ? 0.96 : mode === "cutaway" ? 0.92 : 1.02;
       return {
-        idealRadius: baseDist * viewFactor,
-        minRadius: baseDist * 0.36,
-        maxRadius: baseDist * 2.5
+        idealRadius: Math.max(1, fitRadius),
+        minRadius: Math.max(0.36, fitRadius * 0.36),
+        maxRadius: Math.max(2.5, fitRadius * 2.5),
+        depthBehindCenter: centerDepth - framingMinDepth
       };
     };
-    const initialFraming = computeAssemblyFraming(
-      wingLengthScaleRef.current,
-      viewModeRef.current
-    );
+    updateFramingBounds();
     dynamicCenter.copy(targetDynamicCenter);
+    const initialFraming = computeAssemblyFraming();
     let minRadius = initialFraming.minRadius;
     let maxRadius = initialFraming.maxRadius;
     let targetRadius = initialFraming.idealRadius;
@@ -2164,7 +2351,7 @@ function Widget() {
     sceneObjectsRef.current.setCameraView = (mode) => {
       manualOrbitActive = false;
       userZoomRatio = 1;
-      const framing = computeAssemblyFraming(wingLengthScaleRef.current, mode);
+      const framing = computeAssemblyFraming(theta, phi);
       minRadius = framing.minRadius;
       maxRadius = framing.maxRadius;
       targetRadius = framing.idealRadius;
@@ -2219,10 +2406,7 @@ function Widget() {
             0.42,
             2.4
           );
-          const framing = computeAssemblyFraming(
-            wingLengthScaleRef.current,
-            viewModeRef.current
-          );
+          const framing = computeAssemblyFraming(theta, phi);
           targetRadius = THREE.MathUtils.clamp(
             framing.idealRadius * userZoomRatio,
             framing.minRadius,
@@ -2249,10 +2433,7 @@ function Widget() {
         0.42,
         2.4
       );
-      const framing = computeAssemblyFraming(
-        wingLengthScaleRef.current,
-        viewModeRef.current
-      );
+      const framing = computeAssemblyFraming(theta, phi);
       targetRadius = THREE.MathUtils.clamp(
         framing.idealRadius * userZoomRatio,
         framing.minRadius,
@@ -2295,7 +2476,6 @@ function Widget() {
     const streamAnchorWorld = new THREE.Vector3();
     const prevTipWorld = new THREE.Vector3();
     const wingTipVel = new THREE.Vector3();
-    const streamTang = new THREE.Vector3();
     const rollerRadius = 0.26;
     const prevSphereQuat = new THREE.Quaternion();
     const deltaSphereQuat = new THREE.Quaternion();
@@ -2360,7 +2540,8 @@ function Widget() {
         quat,
         tipBendY,
         tipSweepZ,
-        tipTwistRad
+        tipTwistRad,
+        powerBlend
       } = computeKinematics(
         simPhase,
         featherPitchRef.current,
@@ -2408,6 +2589,15 @@ function Widget() {
       );
       tipWorldPos.copy(wingTipLocal).applyQuaternion(quat);
       tipBead.position.copy(tipWorldPos);
+      // Match the same interpolated colors the line displays at this phase,
+      // including transitions between samples and the closing loop segment.
+      const tracePhase = simPhase / (Math.PI * 2) * traceSamples;
+      const traceIndex = Math.floor(tracePhase) % traceSamples;
+      const nextTraceIndex = (traceIndex + 1) % traceSamples;
+      const traceColorAttr = traceGeo.getAttribute("color");
+      tipBead.material.color.fromBufferAttribute(traceColorAttr, traceIndex);
+      tipBeadNextColor.fromBufferAttribute(traceColorAttr, nextTraceIndex);
+      tipBead.material.color.lerp(tipBeadNextColor, tracePhase - Math.floor(tracePhase));
       if (!hasPrevTip) {
         prevTipWorld.copy(tipWorldPos);
         hasPrevTip = true;
@@ -2431,16 +2621,18 @@ function Widget() {
       );
       const ampScale = limitEnvelope.ampScale;
       if (airflowGroup.visible) {
+        let minAirflowSpeed = Infinity;
+        let maxAirflowSpeed = -Infinity;
         const freeFlowY = -vz * 0.34;
         const freeFlowZ = vx * 0.38;
-        const inducedDownwashY = -(0.52 + realFreq / 30 * 0.92) * ampScale;
-        const inducedJetZ = (0.38 + realFreq / 30 * 0.62) * ampScale;
+        const inducedDownwashY = -(0.52 + realFreq / 30 * 0.92) * ampScale * (vz < 0 ? -1 : 1);
+        const inducedJetZ = (0.38 + realFreq / 30 * 0.62) * ampScale * (vx < 0 ? -1 : 1);
         const baseSpeedNorm = THREE.MathUtils.clamp(
           (realFreq - 2) / 28 * 0.65 + Math.hypot(vx, vz) / 6.4 * 0.35,
           0,
           1
         );
-        streamlines.forEach((item) => {
+        airflowStations.forEach((item) => {
           const spanDist = wingSpanRootX + baseWingLength * currentSpanScale * item.spanT;
           const elastic = evalAeroelasticDeflection(
             item.spanT,
@@ -2468,22 +2660,11 @@ function Widget() {
           const wakeVx = isTipVortex ? 0.16 * Math.sin(simPhase + item.phaseSeed) : 0.035 * item.spanT;
           const traceLengthScale = 0.25;
           const upstreamLead = (0.12 + Math.abs(vx) * 0.035) * traceLengthScale;
-          const wakeLength = (0.68 + baseSpeedNorm * 0.42 + item.spanT * 0.24) * traceLengthScale;
+          const wakeLength = (0.68 + baseSpeedNorm * 0.42 + item.spanT * 0.24) * traceLengthScale * 4;
           const dashPhase = (flowScroll * 0.65 + item.phaseSeed * 0.16) % 1;
           const localFlowMag = Math.hypot(wakeVx, wakeVy, wakeVz) + localWingSpeed * 0.22;
-          const stationVelNorm = THREE.MathUtils.clamp(
-            (localFlowMag - 0.35) / 3.1,
-            0,
-            1
-          );
-          let lastX = streamAnchorWorld.x;
-          let lastY = streamAnchorWorld.y;
-          let lastZ = streamAnchorWorld.z;
-          let prevX = lastX;
-          let prevY = lastY;
-          let prevZ = lastZ;
-          for (let i = 0; i < streamlineSegments; i++) {
-            const u = i / (streamlineSegments - 1);
+          for (let i = 0; i < airflowSegments; i++) {
+            const u = i / (airflowSegments - 1);
             const s = -upstreamLead + u * (upstreamLead + wakeLength);
             const pastWing = THREE.MathUtils.smoothstep(
               s,
@@ -2495,53 +2676,37 @@ function Widget() {
             const px = streamAnchorWorld.x + wakeVx * s + Math.cos(swirlAngle) * vortexRadius * 0.55;
             const py = streamAnchorWorld.y + wakeVy * s * (0.4 + 0.6 * pastWing) + Math.sin(swirlAngle) * vortexRadius;
             const pz = streamAnchorWorld.z + wakeVz * s + Math.cos(swirlAngle) * vortexRadius * 0.65;
-            item.posAttr.setXYZ(i, px, py, pz);
+            const vertexIndex = item.vertexOffset + i;
+            airflowPosAttr.setXYZ(vertexIndex, px, py, pz);
             const wakeAccelPeak = Math.exp(-Math.pow((u - 0.34) / 0.36, 2)) * 0.26;
-            const localVelNorm = THREE.MathUtils.clamp(
-              stationVelNorm * (0.72 + 0.38 * pastWing) + wakeAccelPeak - u * 0.14,
-              0,
-              1
+            // Retain the unsaturated speed estimate until the whole sheet is sampled.
+            const localSpeed = localFlowMag * Math.max(
+              0, 0.72 + 0.38 * pastWing + wakeAccelPeak - u * 0.14
             );
-            evalVelocityColor(localVelNorm, tempStreamColor);
+            airflowSpeeds[vertexIndex] = localSpeed;
+            minAirflowSpeed = Math.min(minAirflowSpeed, localSpeed);
+            maxAirflowSpeed = Math.max(maxAirflowSpeed, localSpeed);
             const pulseDist = Math.abs((u - dashPhase + 1.5) % 1 - 0.5) * 2;
-            const pulseBoost = 1 - THREE.MathUtils.smoothstep(pulseDist, 0.1, 0.7) * 0.42;
+            const pulseBoost = 1 - THREE.MathUtils.smoothstep(pulseDist, 0.1, 0.7) * 0.18;
             const endFade = THREE.MathUtils.smoothstep(u, 0, 0.12) * (1 - THREE.MathUtils.smoothstep(u, 0.82, 1));
-            const intensity = THREE.MathUtils.clamp(
-              pulseBoost * endFade,
-              0.22,
-              1
+            airflowColorAttr.setXYZW(
+              vertexIndex,
+              0, 0, 0,
+              pulseBoost * endFade
             );
-            item.colAttr.setXYZ(
-              i,
-              THREE.MathUtils.lerp(0.92, tempStreamColor.r, intensity),
-              THREE.MathUtils.lerp(0.95, tempStreamColor.g, intensity),
-              THREE.MathUtils.lerp(0.98, tempStreamColor.b, intensity)
-            );
-            if (i === streamlineSegments - 2) {
-              prevX = px;
-              prevY = py;
-              prevZ = pz;
-            }
-            if (i === streamlineSegments - 1) {
-              lastX = px;
-              lastY = py;
-              lastZ = pz;
-            }
-          }
-          item.posAttr.needsUpdate = true;
-          item.colAttr.needsUpdate = true;
-          streamTang.set(lastX - prevX, lastY - prevY, lastZ - prevZ);
-          if (streamTang.lengthSq() > 1e-6) {
-            streamTang.normalize();
-            item.headCone.position.set(lastX, lastY, lastZ);
-            item.headCone.quaternion.setFromUnitVectors(upAxis, streamTang);
-            evalVelocityColor(
-              THREE.MathUtils.clamp(stationVelNorm * 0.92, 0, 1),
-              tempStreamColor
-            );
-            item.headMat.color.copy(tempStreamColor);
           }
         });
+        // Autoscale within this frame: blue is the slowest region, pink the fastest.
+        // A uniform field stays blue rather than inventing a gradient.
+        const speedRange = maxAirflowSpeed - minAirflowSpeed;
+        for (let i = 0; i < airflowSpeeds.length; i++) {
+          const relativeSpeed = speedRange > 1e-6
+            ? (airflowSpeeds[i] - minAirflowSpeed) / speedRange : 0;
+          evalVelocityColor(relativeSpeed, tempStreamColor);
+          airflowColorAttr.setXYZ(i, tempStreamColor.r, tempStreamColor.g, tempStreamColor.b);
+        }
+        airflowPosAttr.needsUpdate = true;
+        airflowColorAttr.needsUpdate = true;
       }
       const thrustZGrams = limitEnvelope.thrustZGrams;
       const thrustYGrams = limitEnvelope.thrustYGrams;
@@ -2551,7 +2716,7 @@ function Widget() {
         thrustArrowGroup.visible = false;
       } else {
         thrustArrowGroup.visible = true;
-        thrustVec.set(0, -thrustYGrams, -thrustZGrams);
+        thrustVec.set(0, thrustYGrams, thrustZGrams);
         thrustDir.copy(thrustVec).normalize();
         const maxPossibleThrust = Math.hypot(
           (4 * 21 + 16 * 2.1) * 1.35,
@@ -2628,10 +2793,13 @@ function Widget() {
           pod.wheelGroup.rotation.z = pod.wheelSpinAngle;
         }
       });
-      const framing = computeAssemblyFraming(
-        wingLengthScaleRef.current,
-        viewModeRef.current
-      );
+      updateFramingBounds();
+      if (!manualOrbitActive) {
+        theta += (targetTheta - theta) * Math.min(1, dt * 8);
+        phi += (targetPhi - phi) * Math.min(1, dt * 8);
+      }
+      dynamicCenter.lerp(targetDynamicCenter, Math.min(1, dt * 10));
+      const framing = computeAssemblyFraming(theta, phi);
       minRadius = framing.minRadius;
       maxRadius = framing.maxRadius;
       targetRadius = THREE.MathUtils.clamp(
@@ -2639,12 +2807,9 @@ function Widget() {
         minRadius,
         maxRadius
       );
-      if (!manualOrbitActive) {
-        theta += (targetTheta - theta) * Math.min(1, dt * 8);
-        phi += (targetPhi - phi) * Math.min(1, dt * 8);
-      }
-      radius += (targetRadius - radius) * Math.min(1, dt * 10);
-      dynamicCenter.lerp(targetDynamicCenter, Math.min(1, dt * 10));
+      // Expand immediately to avoid clipping; ease inward when less space is needed.
+      radius = targetRadius > radius ? targetRadius
+        : radius + (targetRadius - radius) * Math.min(1, dt * 10);
       camForward.set(
         radius * Math.sin(phi) * Math.sin(theta),
         radius * Math.cos(phi),
@@ -2652,6 +2817,12 @@ function Widget() {
       );
       camera.position.copy(dynamicCenter).add(camForward);
       camera.lookAt(dynamicCenter);
+      const requiredFar = Math.max(260, radius + framing.depthBehindCenter + 5);
+      if (Math.abs(camera.far - requiredFar) > 0.1) {
+        camera.far = requiredFar;
+        camera.updateProjectionMatrix();
+      }
+      updateTraceAppearance();
       renderer.render(scene, camera);
       const dPhase = 2e-3;
       const kinPrev = computeKinematics(
@@ -2688,14 +2859,13 @@ function Widget() {
       const relAirNormal = vFlapZ + vz * 1.15;
       const relAirChord = Math.abs(vSweepY) + Math.abs(vx) * 1.25 + 0.55;
       const instAirspeedSq = relAirNormal * relAirNormal + relAirChord * relAirChord;
-      const isPowerStroke = Math.cos(simPhase) < 0;
-      const strokePhaseFactor = THREE.MathUtils.smoothstep(-Math.cos(simPhase), -0.35, 0.35);
+      const isPowerStroke = powerBlend > 0.5;
       const effCoeff = THREE.MathUtils.lerp(
         0.16,
         // Low-drag feathered recovery stroke profile coefficient
         0.95 + 0.42 * Math.abs(Math.sin(pitchRad)),
         // High-lift/thrust power stroke coefficient
-        strokePhaseFactor
+        powerBlend
       );
       const aeroAreaFactor = Math.pow(currentSpanScale, 0.86);
       const aeroDynamicForceGrams = instAirspeedSq * effCoeff * aeroAreaFactor * 0.4;
@@ -2728,18 +2898,19 @@ function Widget() {
       thrustLabelTex.dispose();
       thrustLabelMat.dispose();
       thrustMat.dispose();
-      streamHeadGeo.dispose();
-      streamlines.forEach((s) => {
-        s.line.geometry.dispose();
-        s.line.material.dispose();
-        s.headMat.dispose();
-      });
+      airflowGeo.dispose();
+      airflowMat.dispose();
+      traceGeo.dispose();
+      traceRibbonGeo.dispose();
+      traceMat.dispose();
+      tipBead.geometry.dispose();
+      tipBead.material.dispose();
       renderer.dispose();
     };
   }, []);
   const podNames = ["Drive A", "Drive B", "Pitch C"];
-  return /* @__PURE__ */ jsxs("div", { className: "w-full bg-card text-foreground flex flex-col select-none overflow-hidden font-sans", children: [
-    /* @__PURE__ */ jsxs("div", { className: "relative w-full aspect-video border-b border-border overflow-hidden", children: [
+  return /* @__PURE__ */ jsxs("div", { className: "ornithopter-app w-full bg-card text-foreground flex flex-col select-none overflow-hidden font-sans", children: [
+    /* @__PURE__ */ jsxs("div", { className: "ornithopter-viewport relative w-full aspect-video border-b border-border overflow-hidden", children: [
       /* @__PURE__ */ jsx(
         "canvas",
         {
@@ -2750,6 +2921,22 @@ function Widget() {
         }
       ),
       /* @__PURE__ */ jsx("span", { className: "absolute top-3 start-3 z-10 pointer-events-none text-xs font-medium tracking-wide text-slate-700", children: "Dune Ornithopter Drive" }),
+      /* @__PURE__ */ jsxs("div", {
+        className: "wingtip-legend",
+        title: "Power, recovery, and braking relative to directional thrust. In hover the trace shows supporting lift, while net directional thrust remains zero.",
+        children: [
+          /* @__PURE__ */ jsx("span", { children: "Trace:" }),
+          /* @__PURE__ */ jsxs("span", { children: [
+            /* @__PURE__ */ jsx("i", { className: "trace-power", "aria-hidden": true }), "Power"
+          ] }),
+          /* @__PURE__ */ jsxs("span", { children: [
+            /* @__PURE__ */ jsx("i", { className: "trace-recovery", "aria-hidden": true }), "Recovery"
+          ] }),
+          /* @__PURE__ */ jsxs("span", { children: [
+            /* @__PURE__ */ jsx("i", { className: "trace-braking", "aria-hidden": true }), "Braking"
+          ] })
+        ]
+      }),
       /* @__PURE__ */ jsx("div", { className: "absolute top-0 end-0 p-3 z-10 flex items-center gap-2 justify-end pointer-events-none", children: /* @__PURE__ */ jsx(
         Button,
         {
@@ -2767,9 +2954,21 @@ function Widget() {
           telemetry.wingRootLoadGrams,
           " g"
         ] })
-      ] })
+      ] }),
+      showAirflow && /* @__PURE__ */ jsxs("div", {
+        className: "airflow-legend",
+        title: "Colors are ranged from the slowest to fastest airflow on the current surface.",
+        children: [
+          /* @__PURE__ */ jsx("span", { children: "Relative airflow" }),
+          /* @__PURE__ */ jsx("div", { className: "airflow-legend-scale", role: "img", "aria-label": "Relative airflow speed: blue is slowest; hot pink is fastest on the current surface" }),
+          /* @__PURE__ */ jsxs("div", { className: "airflow-legend-labels", children: [
+            /* @__PURE__ */ jsx("span", { children: "Slow" }),
+            /* @__PURE__ */ jsx("span", { children: "Fast" })
+          ] })
+        ]
+      })
     ] }),
-    /* @__PURE__ */ jsxs("div", { className: "flex items-start justify-center gap-x-3 sm:gap-x-8 md:gap-x-12 border-b border-border px-4 sm:px-5 py-3 shrink-0", children: [
+    /* @__PURE__ */ jsxs("div", { className: "ornithopter-telemetry flex items-start justify-center gap-x-3 sm:gap-x-8 md:gap-x-12 border-b border-border px-4 sm:px-5 py-3 shrink-0", children: [
       /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center gap-0.5 min-w-0 flex-1", children: [
         /* @__PURE__ */ jsx("span", { className: "text-xs text-muted-foreground font-medium leading-tight text-center w-full", children: "Stroke angle" }),
         /* @__PURE__ */ jsxs("span", { className: "text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full", children: [
@@ -2798,7 +2997,7 @@ function Widget() {
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs("div", { className: "p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3.5", children: [
+    /* @__PURE__ */ jsxs("div", { className: "ornithopter-controls p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3.5", children: [
       /* @__PURE__ */ jsxs("div", { className: "gc-slider-container flex flex-col gap-1.5 w-full", children: [
         /* @__PURE__ */ jsx("div", { className: "flex items-center justify-between gap-2", children: /* @__PURE__ */ jsx("span", { className: "gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate", children: "Forward / Reverse" }) }),
         /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3 w-full", children: [
@@ -5511,4 +5710,119 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   initial-value: "";
 }
 
-</style><link href="https://www.gstatic.com/_/mss/search-next/_/ss/k=search-next.ss.OuZXAK8oIEA.L.B1.O/am=wAXwARgi7Ec/d=1/ed=1/dg=2/rs=AE5fCmSzdQRc6_66dF5HCKgFzYfi2Z16Fg/ee=/m=capy_widget_colors_live" rel="stylesheet"></head><body class=""><div id="root"><div class="w-full bg-card text-foreground flex flex-col select-none overflow-hidden font-sans"><div class="relative w-full aspect-video border-b border-border overflow-hidden"><canvas role="img" aria-label="Interactive 3D CAD animation of a three-wheel friction-driven spherical ball joint ornithopter wing drive with figure-8 motion, dynamic pitch, and spring-backed voice-coil roller lift-off indexing" class="block w-full h-full touch-none cursor-grab active:cursor-grabbing" data-engine="three.js r161" width="1416" height="794"></canvas><span class="absolute top-3 start-3 z-10 pointer-events-none text-xs font-medium tracking-wide text-slate-700">Dune Ornithopter Drive</span><div class="absolute top-0 end-0 p-3 z-10 flex items-center gap-2 justify-end pointer-events-none"><button class="gc-button font-sans whitespace-nowrap text-sm font-medium transition-colors cursor-pointer relative overflow-visible focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50 select-none max-w-full after:absolute after:content-[&quot;&quot;] active:bg-secondary-hover/90 border border-border/30 h-9 w-9 rounded-full p-0 flex items-center justify-center after:-inset-1.5 shadow-none bg-muted/90 hover:bg-secondary-hover text-foreground pointer-events-auto" aria-label="Pause animation"><span class="material-icons !text-base">pause</span></button></div><div class="absolute bottom-3 start-3 z-10 pointer-events-none flex items-baseline gap-1.5"><span class="text-xs text-slate-600 font-medium leading-tight">Wing root load:</span><span class="text-xs font-semibold text-slate-800 tabular-nums leading-tight">7 g</span></div></div><div class="flex items-start justify-center gap-x-3 sm:gap-x-8 md:gap-x-12 border-b border-border px-4 sm:px-5 py-3 shrink-0"><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Stroke angle</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">-29.5°</span></div><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Feather pitch</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">-59.0°</span></div><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Indexed roller</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">Drive B</span></div><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Net thrust</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">0 g</span></div></div><div class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3.5"><div class="gc-slider-container flex flex-col gap-1.5 w-full"><div class="flex items-center justify-between gap-2"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Forward / Reverse</span></div><div class="flex items-center gap-3 w-full"><div class="relative flex flex-col grow min-w-0"><div class="relative flex items-center h-9 w-full"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" aria-label="Forward / Reverse" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 50%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(50% + 0px);"><span role="slider" aria-label="Forward / Reverse" aria-valuemin="-5" aria-valuemax="5" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="0" style="width: 18px; height: 18px;"></span></span></span><button class="gc-button font-sans justify-center whitespace-nowrap font-medium transition-colors cursor-pointer overflow-visible focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50 select-none shadow-none max-w-full after:absolute after:inset-x-0 after:content-[&quot;&quot;] bg-card border border-transparent hover:bg-muted px-3 text-xs rounded-full after:-inset-y-2 absolute top-full -mt-1 -translate-x-1/2 h-auto inline-flex flex-col items-center leading-tight text-muted-foreground hover:text-foreground z-10" type="button" aria-label="Snap Forward / Reverse to Hover (0.0 m/s)" style="left: 50%;"><span class="w-0.5 h-1.5 bg-border mb-0.5"></span><span>Hover</span></button></div><div class="flex justify-between items-start w-full pt-1 text-[11px] text-muted-foreground"><span>-5.0 m/s</span><span>+5.0 m/s</span></div></div><span class="gc-slider-value self-start h-9 flex items-center justify-end text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap" style="min-width: var(--gc-slider-value-width, 12ch);">0.0 m/s (Hover)</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><div class="flex items-center justify-between gap-2"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Climb / Descend</span></div><div class="flex items-center gap-3 w-full"><div class="relative flex flex-col grow min-w-0"><div class="relative flex items-center h-9 w-full"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" aria-label="Climb / Descend" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 50%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(50% + 0px);"><span role="slider" aria-label="Climb / Descend" aria-valuemin="-4" aria-valuemax="4" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="0" style="width: 18px; height: 18px;"></span></span></span><button class="gc-button font-sans justify-center whitespace-nowrap font-medium transition-colors cursor-pointer overflow-visible focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50 select-none shadow-none max-w-full after:absolute after:inset-x-0 after:content-[&quot;&quot;] bg-card border border-transparent hover:bg-muted px-3 text-xs rounded-full after:-inset-y-2 absolute top-full -mt-1 -translate-x-1/2 h-auto inline-flex flex-col items-center leading-tight text-muted-foreground hover:text-foreground z-10" type="button" aria-label="Snap Climb / Descend to Hover (0.0 m/s)" style="left: 50%;"><span class="w-0.5 h-1.5 bg-border mb-0.5"></span><span>Hover</span></button></div><div class="flex justify-between items-start w-full pt-1 text-[11px] text-muted-foreground"><span>-4.0 m/s</span><span>+4.0 m/s</span></div></div><span class="gc-slider-value self-start h-9 flex items-center justify-end text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap" style="min-width: var(--gc-slider-value-width, 12ch);">0.0 m/s (Hover)</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Flap frequency</span><div class="flex items-center gap-3 w-full h-9"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 78.5714%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(21.4286% + 5.14286px);"><span role="slider" aria-label="Flap frequency" aria-valuemin="2" aria-valuemax="30" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="8" style="width: 18px; height: 18px;"></span></span></span><span class="gc-slider-value text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap min-w-[3ch]" style="min-width: var(--gc-slider-value-width, 7ch);">8.0 Hz</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Wing length</span><div class="flex items-center gap-3 w-full h-9"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 100%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(0% + 9px);"><span role="slider" aria-label="Wing length" aria-valuemin="1" aria-valuemax="10" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="1" style="width: 18px; height: 18px;"></span></span></span><span class="gc-slider-value text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap min-w-[3ch]" style="min-width: var(--gc-slider-value-width, 5ch);">1.0x</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Thrust limit</span><div class="flex items-center gap-3 w-full h-9"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer sm:col-span-2" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 71.875%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(28.125% + 3.9375px);"><span role="slider" aria-label="Thrust limit" aria-valuemin="0" aria-valuemax="1600" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="450" style="width: 18px; height: 18px;"></span></span></span><span class="gc-slider-value text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap min-w-[3ch]" style="min-width: var(--gc-slider-value-width, 6ch);">450 g</span></div></div><div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-0.5"><div class="gc-toggle-group-container flex flex-col gap-1.5 w-full"><span class="gc-field-label text-sm font-medium text-muted-foreground">CAD view</span><div role="group" dir="ltr" aria-label="CAD view" class="gc-toggle-group flex items-center justify-center gap-1 rounded-full bg-muted border border-border/40 forced-colors:border-[CanvasText] h-9 p-1 w-full" tabindex="0" style="outline: none;"><button type="button" data-state="on" role="radio" aria-checked="true" class="gc-toggle-group-item inline-flex items-center justify-center text-sm font-medium text-muted-foreground transition-colors cursor-pointer relative overflow-visible select-none focus-visible:z-10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-muted disabled:pointer-events-none disabled:opacity-50 hover:text-foreground hover:bg-secondary-hover/60 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary-hover data-[state=on]:hover:text-primary-foreground data-[state=on]:forced-colors:[forced-color-adjust:none] data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:hover:forced-colors:bg-[Highlight] data-[state=on]:hover:forced-colors:text-[HighlightText] shadow-none after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[&quot;&quot;] bg-transparent h-7 px-3 rounded-full flex-1 min-w-0 text-center" tabindex="-1" data-radix-collection-item=""><span class="truncate block w-full min-w-0">Assembly</span></button><button type="button" data-state="off" role="radio" aria-checked="false" class="gc-toggle-group-item inline-flex items-center justify-center text-sm font-medium text-muted-foreground transition-colors cursor-pointer relative overflow-visible select-none focus-visible:z-10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-muted disabled:pointer-events-none disabled:opacity-50 hover:text-foreground hover:bg-secondary-hover/60 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary-hover data-[state=on]:hover:text-primary-foreground data-[state=on]:forced-colors:[forced-color-adjust:none] data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:hover:forced-colors:bg-[Highlight] data-[state=on]:hover:forced-colors:text-[HighlightText] shadow-none after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[&quot;&quot;] bg-transparent h-7 px-3 rounded-full flex-1 min-w-0 text-center" tabindex="-1" data-radix-collection-item=""><span class="truncate block w-full min-w-0">Cutaway</span></button><button type="button" data-state="off" role="radio" aria-checked="false" class="gc-toggle-group-item inline-flex items-center justify-center text-sm font-medium text-muted-foreground transition-colors cursor-pointer relative overflow-visible select-none focus-visible:z-10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-muted disabled:pointer-events-none disabled:opacity-50 hover:text-foreground hover:bg-secondary-hover/60 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary-hover data-[state=on]:hover:text-primary-foreground data-[state=on]:forced-colors:[forced-color-adjust:none] data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:hover:forced-colors:bg-[Highlight] data-[state=on]:hover:forced-colors:text-[HighlightText] shadow-none after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[&quot;&quot;] bg-transparent h-7 px-3 rounded-full flex-1 min-w-0 text-center" tabindex="-1" data-radix-collection-item=""><span class="truncate block w-full min-w-0">Top gimbal</span></button></div></div><div class="gc-switch-container flex items-center justify-between gap-3 w-full h-12 -my-1.5"><div class="flex flex-col gap-0.5"><span class="gc-field-label text-sm font-medium text-muted-foreground select-none">Show airflow</span></div><button type="button" role="switch" aria-checked="true" data-state="checked" value="on" aria-label="Show airflow" class="gc-switch peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:hover:bg-primary-hover data-[state=unchecked]:bg-accent data-[state=unchecked]:hover:bg-accent-hover data-[state=checked]:forced-colors:bg-[Highlight] data-[state=checked]:forced-colors:border-[Highlight] relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[&quot;&quot;] select-none"><span data-state="checked" class="gc-switch-thumb pointer-events-none block h-5 w-5 rounded-full bg-white data-[state=checked]:bg-primary-foreground forced-colors:bg-[ButtonText] data-[state=checked]:forced-colors:bg-[HighlightText] shadow-none ring-0 transition-transform data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0"></span></button></div></div></div></div></div></body></html>
+
+.wingtip-legend {
+  position: absolute;
+  top: 2.75rem;
+  left: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  color: #334155;
+  font: 500 11px/1.2 system-ui, sans-serif;
+  pointer-events: none;
+}
+.wingtip-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.wingtip-legend i {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+}
+.trace-power { background: #22c55e; }
+.trace-recovery { background: #eab308; }
+.trace-braking { background: #ef4444; }
+.airflow-legend {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  width: 8rem;
+  display: grid;
+  gap: 0.2rem;
+  color: #334155;
+  font: 500 11px/1.2 system-ui, sans-serif;
+  pointer-events: none;
+}
+.airflow-legend-scale {
+  height: 0.4rem;
+  border-radius: 999px;
+  background: linear-gradient(to right, #2563eb, #3b82f6, #8b5cf6, #d946ef, #ff1493);
+}
+.airflow-legend-labels {
+  display: flex;
+  justify-content: space-between;
+}
+/* Responsive layout: stacked on phones/tablets, right sidebar on laptops. */
+.ornithopter-app {
+  min-width: 0;
+}
+.ornithopter-viewport {
+  min-width: 0;
+  aspect-ratio: 4 / 3;
+}
+.ornithopter-controls {
+  min-width: 0;
+}
+.ornithopter-controls > * {
+  min-width: 0;
+}
+/* Give the two directional tracks their full row on narrow screens. */
+@media (max-width: 39.999rem) {
+  .ornithopter-controls > .gc-slider-container:nth-child(-n + 2) > .flex.items-center {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+  .ornithopter-controls > .gc-slider-container:nth-child(-n + 2) > .flex.items-center > .relative {
+    flex-basis: 100%;
+  }
+  .ornithopter-controls > .gc-slider-container:nth-child(-n + 2) > .flex.items-center > .gc-slider-value {
+    margin-left: auto;
+  }
+  .ornithopter-telemetry {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+}
+@media (min-width: 40rem) {
+  .ornithopter-viewport {
+    aspect-ratio: 16 / 10;
+  }
+}
+@media (min-width: 64rem) {
+  .ornithopter-app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 23rem;
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "viewport controls" "telemetry controls";
+    height: 100vh;
+    height: 100dvh;
+    min-height: 28rem;
+  }
+  .ornithopter-viewport {
+    grid-area: viewport;
+    aspect-ratio: auto;
+    min-height: 0;
+  }
+  .ornithopter-telemetry {
+    grid-area: telemetry;
+    column-gap: 1rem;
+    border-bottom: 0;
+  }
+  .ornithopter-controls {
+    grid-area: controls;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 1.25rem;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    border-left: 1px solid var(--border);
+  }
+  .ornithopter-controls > * {
+    grid-column: 1;
+  }
+}
+</style><link href="https://www.gstatic.com/_/mss/search-next/_/ss/k=search-next.ss.OuZXAK8oIEA.L.B1.O/am=wAXwARgi7Ec/d=1/ed=1/dg=2/rs=AE5fCmSzdQRc6_66dF5HCKgFzYfi2Z16Fg/ee=/m=capy_widget_colors_live" rel="stylesheet"></head><body class=""><div id="root"><div class="ornithopter-app w-full bg-card text-foreground flex flex-col select-none overflow-hidden font-sans"><div class="ornithopter-viewport relative w-full aspect-video border-b border-border overflow-hidden"><canvas role="img" aria-label="Interactive 3D CAD animation of a three-wheel friction-driven spherical ball joint ornithopter wing drive with figure-8 motion, dynamic pitch, and spring-backed voice-coil roller lift-off indexing" class="block w-full h-full touch-none cursor-grab active:cursor-grabbing" data-engine="three.js r161" width="1416" height="794"></canvas><span class="absolute top-3 start-3 z-10 pointer-events-none text-xs font-medium tracking-wide text-slate-700">Dune Ornithopter Drive</span><div class="absolute top-0 end-0 p-3 z-10 flex items-center gap-2 justify-end pointer-events-none"><button class="gc-button font-sans whitespace-nowrap text-sm font-medium transition-colors cursor-pointer relative overflow-visible focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50 select-none max-w-full after:absolute after:content-[&quot;&quot;] active:bg-secondary-hover/90 border border-border/30 h-9 w-9 rounded-full p-0 flex items-center justify-center after:-inset-1.5 shadow-none bg-muted/90 hover:bg-secondary-hover text-foreground pointer-events-auto" aria-label="Pause animation"><span class="material-icons !text-base">pause</span></button></div><div class="absolute bottom-3 start-3 z-10 pointer-events-none flex items-baseline gap-1.5"><span class="text-xs text-slate-600 font-medium leading-tight">Wing root load:</span><span class="text-xs font-semibold text-slate-800 tabular-nums leading-tight">7 g</span></div></div><div class="ornithopter-telemetry flex items-start justify-center gap-x-3 sm:gap-x-8 md:gap-x-12 border-b border-border px-4 sm:px-5 py-3 shrink-0"><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Stroke angle</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">-29.5°</span></div><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Feather pitch</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">-59.0°</span></div><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Indexed roller</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">Drive B</span></div><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Net thrust</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">0 g</span></div></div><div class="ornithopter-controls p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3.5"><div class="gc-slider-container flex flex-col gap-1.5 w-full"><div class="flex items-center justify-between gap-2"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Forward / Reverse</span></div><div class="flex items-center gap-3 w-full"><div class="relative flex flex-col grow min-w-0"><div class="relative flex items-center h-9 w-full"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" aria-label="Forward / Reverse" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 50%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(50% + 0px);"><span role="slider" aria-label="Forward / Reverse" aria-valuemin="-5" aria-valuemax="5" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="0" style="width: 18px; height: 18px;"></span></span></span><button class="gc-button font-sans justify-center whitespace-nowrap font-medium transition-colors cursor-pointer overflow-visible focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50 select-none shadow-none max-w-full after:absolute after:inset-x-0 after:content-[&quot;&quot;] bg-card border border-transparent hover:bg-muted px-3 text-xs rounded-full after:-inset-y-2 absolute top-full -mt-1 -translate-x-1/2 h-auto inline-flex flex-col items-center leading-tight text-muted-foreground hover:text-foreground z-10" type="button" aria-label="Snap Forward / Reverse to Hover (0.0 m/s)" style="left: 50%;"><span class="w-0.5 h-1.5 bg-border mb-0.5"></span><span>Hover</span></button></div><div class="flex justify-between items-start w-full pt-1 text-[11px] text-muted-foreground"><span>-5.0 m/s</span><span>+5.0 m/s</span></div></div><span class="gc-slider-value self-start h-9 flex items-center justify-end text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap" style="min-width: var(--gc-slider-value-width, 12ch);">0.0 m/s (Hover)</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><div class="flex items-center justify-between gap-2"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Climb / Descend</span></div><div class="flex items-center gap-3 w-full"><div class="relative flex flex-col grow min-w-0"><div class="relative flex items-center h-9 w-full"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" aria-label="Climb / Descend" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 50%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(50% + 0px);"><span role="slider" aria-label="Climb / Descend" aria-valuemin="-4" aria-valuemax="4" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="0" style="width: 18px; height: 18px;"></span></span></span><button class="gc-button font-sans justify-center whitespace-nowrap font-medium transition-colors cursor-pointer overflow-visible focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50 select-none shadow-none max-w-full after:absolute after:inset-x-0 after:content-[&quot;&quot;] bg-card border border-transparent hover:bg-muted px-3 text-xs rounded-full after:-inset-y-2 absolute top-full -mt-1 -translate-x-1/2 h-auto inline-flex flex-col items-center leading-tight text-muted-foreground hover:text-foreground z-10" type="button" aria-label="Snap Climb / Descend to Hover (0.0 m/s)" style="left: 50%;"><span class="w-0.5 h-1.5 bg-border mb-0.5"></span><span>Hover</span></button></div><div class="flex justify-between items-start w-full pt-1 text-[11px] text-muted-foreground"><span>-4.0 m/s</span><span>+4.0 m/s</span></div></div><span class="gc-slider-value self-start h-9 flex items-center justify-end text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap" style="min-width: var(--gc-slider-value-width, 12ch);">0.0 m/s (Hover)</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Flap frequency</span><div class="flex items-center gap-3 w-full h-9"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 78.5714%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(21.4286% + 5.14286px);"><span role="slider" aria-label="Flap frequency" aria-valuemin="2" aria-valuemax="30" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="8" style="width: 18px; height: 18px;"></span></span></span><span class="gc-slider-value text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap min-w-[3ch]" style="min-width: var(--gc-slider-value-width, 7ch);">8.0 Hz</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Wing length</span><div class="flex items-center gap-3 w-full h-9"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 100%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(0% + 9px);"><span role="slider" aria-label="Wing length" aria-valuemin="1" aria-valuemax="10" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="1" style="width: 18px; height: 18px;"></span></span></span><span class="gc-slider-value text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap min-w-[3ch]" style="min-width: var(--gc-slider-value-width, 5ch);">1.0x</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Thrust limit</span><div class="flex items-center gap-3 w-full h-9"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer sm:col-span-2" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 71.875%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(28.125% + 3.9375px);"><span role="slider" aria-label="Thrust limit" aria-valuemin="0" aria-valuemax="1600" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="450" style="width: 18px; height: 18px;"></span></span></span><span class="gc-slider-value text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap min-w-[3ch]" style="min-width: var(--gc-slider-value-width, 6ch);">450 g</span></div></div><div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-0.5"><div class="gc-toggle-group-container flex flex-col gap-1.5 w-full"><span class="gc-field-label text-sm font-medium text-muted-foreground">CAD view</span><div role="group" dir="ltr" aria-label="CAD view" class="gc-toggle-group flex items-center justify-center gap-1 rounded-full bg-muted border border-border/40 forced-colors:border-[CanvasText] h-9 p-1 w-full" tabindex="0" style="outline: none;"><button type="button" data-state="on" role="radio" aria-checked="true" class="gc-toggle-group-item inline-flex items-center justify-center text-sm font-medium text-muted-foreground transition-colors cursor-pointer relative overflow-visible select-none focus-visible:z-10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-muted disabled:pointer-events-none disabled:opacity-50 hover:text-foreground hover:bg-secondary-hover/60 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary-hover data-[state=on]:hover:text-primary-foreground data-[state=on]:forced-colors:[forced-color-adjust:none] data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:hover:forced-colors:bg-[Highlight] data-[state=on]:hover:forced-colors:text-[HighlightText] shadow-none after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[&quot;&quot;] bg-transparent h-7 px-3 rounded-full flex-1 min-w-0 text-center" tabindex="-1" data-radix-collection-item=""><span class="truncate block w-full min-w-0">Assembly</span></button><button type="button" data-state="off" role="radio" aria-checked="false" class="gc-toggle-group-item inline-flex items-center justify-center text-sm font-medium text-muted-foreground transition-colors cursor-pointer relative overflow-visible select-none focus-visible:z-10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-muted disabled:pointer-events-none disabled:opacity-50 hover:text-foreground hover:bg-secondary-hover/60 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary-hover data-[state=on]:hover:text-primary-foreground data-[state=on]:forced-colors:[forced-color-adjust:none] data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:hover:forced-colors:bg-[Highlight] data-[state=on]:hover:forced-colors:text-[HighlightText] shadow-none after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[&quot;&quot;] bg-transparent h-7 px-3 rounded-full flex-1 min-w-0 text-center" tabindex="-1" data-radix-collection-item=""><span class="truncate block w-full min-w-0">Cutaway</span></button><button type="button" data-state="off" role="radio" aria-checked="false" class="gc-toggle-group-item inline-flex items-center justify-center text-sm font-medium text-muted-foreground transition-colors cursor-pointer relative overflow-visible select-none focus-visible:z-10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-muted disabled:pointer-events-none disabled:opacity-50 hover:text-foreground hover:bg-secondary-hover/60 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary-hover data-[state=on]:hover:text-primary-foreground data-[state=on]:forced-colors:[forced-color-adjust:none] data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:hover:forced-colors:bg-[Highlight] data-[state=on]:hover:forced-colors:text-[HighlightText] shadow-none after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[&quot;&quot;] bg-transparent h-7 px-3 rounded-full flex-1 min-w-0 text-center" tabindex="-1" data-radix-collection-item=""><span class="truncate block w-full min-w-0">Top gimbal</span></button></div></div><div class="gc-switch-container flex items-center justify-between gap-3 w-full h-12 -my-1.5"><div class="flex flex-col gap-0.5"><span class="gc-field-label text-sm font-medium text-muted-foreground select-none">Show airflow</span></div><button type="button" role="switch" aria-checked="true" data-state="checked" value="on" aria-label="Show airflow" class="gc-switch peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:hover:bg-primary-hover data-[state=unchecked]:bg-accent data-[state=unchecked]:hover:bg-accent-hover data-[state=checked]:forced-colors:bg-[Highlight] data-[state=checked]:forced-colors:border-[Highlight] relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[&quot;&quot;] select-none"><span data-state="checked" class="gc-switch-thumb pointer-events-none block h-5 w-5 rounded-full bg-white data-[state=checked]:bg-primary-foreground forced-colors:bg-[ButtonText] data-[state=checked]:forced-colors:bg-[HighlightText] shadow-none ring-0 transition-transform data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0"></span></button></div></div></div></div></div></body></html>

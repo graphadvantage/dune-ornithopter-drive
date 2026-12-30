@@ -1,42 +1,140 @@
 # Dune Ornithopter Drive — 3-DOF Spherical Friction Wing Actuator
 
-An interactive 3D CAD and physics simulation (`index.html`) exploring a high-frequency, low-inertia **three-wheel friction-driven spherical ball joint** engineered to produce the dynamic variable-pitch figure-8 flapping kinematics of an Arrakeen ornithopter.
+An interactive 3D concept model of a three-wheel friction-driven spherical wing root, inspired by the insect-like ornithopters of *Dune*. Explore figure-8 flapping, automatic feathering, variable wing length, and semi-rigid wing deflection in a browser.
 
-[https://graphadvantage.github.io/dune-ornithopter-drive/](https://graphadvantage.github.io/dune-ornithopter-drive/)
+[Open the live demo](https://graphadvantage.github.io/dune-ornithopter-drive/)
 
+The app is a single HTML file with no build step. It combines a CAD-style assembly view with simplified kinematics and force estimates; it is an exploratory visualization rather than a validated flight or structural simulator.
 
-## Literary & Cinematic Inspiration
+## Run locally
 
-* **Frank Herbert's *Dune* (1965):** In Herbert's novel, ornithopters (*'thopters*) are described as agile, insect-like craft that *"hum softly on standby like a somnolent insect,"* capable of sustained wingbeat flight, hovering, rapid vectoring, and folding their articulated blades against the hull (*"snicked in to beetle stubs"*) during high-speed dives.
-* **Denis Villeneuve's *Dune* (2021) & *Dune: Part Two* (2024):** The films bring this concept to life with four-winged dragonfly-inspired blades oscillating at high frequencies to hover, dash, and brake in mid-air. See the official Warner Bros. Entertainment clip: [Dune Ornithopters](https://packaged-media.redd.it/odl7430rwwu71/pb/m2-res_518p.mp4?m=DASHPlaylist.mpd&var=sgpssan&v=1&e=1798671600&s=4266c1f6fe74a6d9173247ff3a626b7519ceddc4).
+Open [index.html](index.html) in a browser with WebGL support. Alternatively, run this command from the repository directory:
 
----
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
 
-## Mechanical Architecture
+Then open [the local app](http://127.0.0.1:8000/).
 
-1. **3-DOF Spherical Ball Joint:** Three orthogonal friction rollers contact a central hard-anodized sphere mounted directly to the composite wing spar—eliminating intermediate crank arms, pushrods, and swashplates to minimize reciprocating mass at the wing root.
-2. **Wheel-Driven Figure-8 & Dynamic Feathering:**
-   * **Flap & Sweep Rollers:** Driven at a 2:1 frequency ratio with phase offset to trace a closed figure-8 (Lissajous) stroke path.
-   * **Dynamic Pitch Roller:** Coupled tangentially to the sphere's surface velocity to pitch the blade open during power strokes and feather it edge-on to minimize drag during recovery strokes.
-3. **Spring-Preloaded Voice Coil Actuators (VCAs):**
-   * **Zero-Current Cruise:** Mechanical preload springs hold baseline clamping force with zero standby power draw or coil heating.
-   * **High-G Clamping Spike:** Forward coil current increases normal force during high-thrust dashes or gust loads.
-   * **Millisecond Stroke-Reversal Indexing:** Reverse coil current overcomes spring preload for 2–3 ms at stroke dead-center to micro-lift a roller and advance its contact patch, preventing fretting wear.
-4. **Closed-Loop Phase Correction:** A 3-axis Hall effect sensor paired with a diametric magnet inside the sphere tracks real-time 3D wing orientation to correct micro-slippage.
+An internet connection is required: the HTML imports React, Three.js, UI components, and fonts from external hosts. The app requires no package installation; Python is only needed for the optional local server.
 
----
+## Controls and navigation
 
-## GitHub Pages Deployment
+The control panel appears on the right on desktop and below the viewport on smaller screens. On phones, the directional sliders use full-width tracks and the telemetry uses a compact two-column layout.
 
-This package is ready to host directly on **GitHub Pages** with zero build steps:
+| Control | Range or options | Default | Behavior |
+| --- | --- | --- | --- |
+| Forward / Reverse | −5 to +5 m/s | 0 m/s | Negative values select reverse; positive values select forward. Changes the stroke plane, sweep, feathering, and directional force. |
+| Climb / Descend | −4 to +4 m/s | 0 m/s | Negative values select descent; positive values select climb. Descent reverses the power-stroke phase and feathering direction. |
+| Flap frequency | 2–30 Hz | 8 Hz | Changes the modeled frequency used in kinematics and load estimates. Playback is slowed for inspection. |
+| Wing length | 1–10× | 1× | Extends the span while preserving chord width. Longer wings reduce the angular stroke amplitude around hover and change the modeled deflections and loads. |
+| Thrust limit | 0–1600 g | 450 g | Caps the estimated incremental directional force and reduces stroke amplitude when that estimate exceeds the limit. Zero suppresses the driven stroke. |
+| CAD view | Assembly, Cutaway, Top gimbal | Assembly | Changes the camera preset; Cutaway makes selected assembly and wing materials translucent. |
+| Show airflow | On / off | On | Shows or hides the transparent airflow surface and its velocity legend. |
+| Play / Pause | Viewport button | Playing* | Starts or pauses the animated wing cycle. |
+
+Both directional sliders have a center detent and a **Hover** button that returns that input to zero. Full hover requires both inputs to be zero. Feather pitch is automatic and has no separate slider.
+
+*Playback starts paused when the browser reports a preference for reduced motion.*
+
+- **Orbit:** left-drag with a mouse or drag with one finger.
+- **Zoom:** scroll with a mouse or trackpad, or pinch with two fingers.
+- **Centering:** the camera automatically centers and frames the assembly, wing, and wingtip trace. The airflow surface is excluded from both centering and automatic zoom, so it may extend beyond the viewport. Zoom out manually to inspect more of the wake.
+- **Camera presets:** selecting a CAD view resets the orbit and zoom to that preset. There is no separate pan control.
+
+## Reading the visualization
+
+### Wingtip trace and marker
+
+The closed figure-8 trace is colored by estimated stroke contribution:
+
+| Color | Meaning |
+| --- | --- |
+| Green | Power: estimated force contributes in the reference direction. |
+| Yellow | Recovery or near-neutral contribution, including low-force feathered motion. |
+| Red | Braking: estimated force opposes the reference direction. |
+
+During directional flight, the reference is the reaction-force arrow. During hover, the reference is supporting lift, so the trace still shows green power strokes and yellow recovery strokes even though net directional thrust is zero. Opposing lift contributions can still appear red.
+
+The classification includes the local aeroelastic bend, sweep slope, and twist at a representative span station. Colors are recalculated when flight settings change, rather than assigned to fixed halves of the cycle.
+
+The wingtip marker matches the trace color at its current phase, including the interpolated color transitions. The trace stays approximately 2.25 CSS pixels wide on desktop and 3 pixels on phones. The marker has an enlarged base size and a minimum screen size to remain visible when zoomed out.
+
+### Airflow surface
+
+A transparent, animated surface spans the wing's outer region and extends into the wake. Its shape reflects the modeled relative flow, wing motion, induced flow, and tip-vortex effects.
+
+The **blue → violet → hot-pink** scale is ranged internally across the current surface: blue marks its slowest estimated flow and hot pink its fastest. It shows relative variation within that frame, so the same color does not imply the same absolute speed at different settings or phases. A uniform field stays blue.
+
+This surface is procedurally generated; the app does not solve a fluid-dynamics field.
+
+### Force convention and telemetry
+
+The **Net thrust** readout is the estimated directional increment relative to neutral hover. Hover therefore reads **0 g** and hides the arrow while the wing continues to generate modeled supporting lift and root loads.
+
+The arrow represents the **reaction force imparted to the air**, opposite the configured flight velocity. The equal and opposite force acts on the wing. Forward flight maps to world −Z and climb to world +Y; the arrow uses the opposite vector, including for diagonal flight.
+
+The viewport and telemetry panel also show instantaneous **Wing root load**, **Stroke angle**, **Feather pitch**, and an **Indexed roller** indicator. The roller indicator identifies the pod with the greatest modeled drive authority. Force labels use estimated gram-force equivalents, displayed as `g`, rather than acceleration multiples of gravity.
+
+### Sphere orientation rings
+
+Three perpendicular rings rotate with the sphere. Each color identifies the axis perpendicular to its plane:
+
+| Axis | Color |
+| --- | --- |
+| X | Red |
+| Y | Green |
+| Z | Blue |
+
+The sphere is displayed without the socket collar from the earlier concept model.
+
+## Mechanical concept and model scope
+
+The design aims to produce flap, sweep, and feathering motion at a spherical wing root with few intermediate linkages:
+
+- **Three friction-roller pods** surround the sphere at 120° intervals with angled wheel axes. The sphere carries the wing spar directly.
+- **Figure-8 motion** combines a flapping component with a sweep component at twice its frequency. Automatic pitch varies between powered and feathered portions of the stroke, including reverse-flow and descent behavior.
+- **Spring-backed voice-coil carriages** illustrate normal-force control and roller lift-off. The hardware concept uses spring preload for baseline grip and added coil force for higher loads.
+- **A semi-rigid wing** bends, sweeps, and twists along its span using prescribed aeroelastic shapes. Length, frequency, and flight settings affect these deflections.
+
+Sphere orientation is prescribed by the kinematics; roller spin and engagement are derived from the sphere's surface motion. The app does not solve motor torque, frictional contact, or slip dynamics. Dynamic clamping and Hall-sensor feedback remain hardware/control design goals, rather than implemented closed-loop systems.
+
+**Optional wear-management idea:** periodically unload and re-index each roller to a different angular position so repeated strokes use different parts of its circumference, distributing wear more evenly. This is an interesting refinement, not a requirement of the drive concept; the app does not implement a periodic re-indexing schedule.
+
+The force and load calculations are heuristic. In particular, **Thrust limit caps the directional-force estimate, not the instantaneous wing-root load**. The displayed root load can exceed that setting; the app does not calculate a real breaking load or enforce a structural failure envelope. Deflections, force magnitudes, and trace classifications are not calibrated against a physical prototype.
+
+## Project files and checks
 
 ```text
 dune-ornithopter-drive/
-├── index.html      # Standalone interactive 3D WebGL CAD & physics simulation
-├── README.md       # Project overview, lore inspiration, and architecture
-└── context.md      # Complete engineering design session transcript
+├── index.html                      # App, rendering, controls, and model
+├── README.md                       # Current usage and model documentation
+├── context.md                      # Earlier design-session transcript
+└── tests/
+    └── force-direction.test.mjs     # Direction, hover, limiting, and magnitude checks
 ```
 
-1. Create a new GitHub repository and upload `index.html`, `README.md`, and `context.md` to the root branch (`main`).
-2. Open **Settings → Pages**, select **Deploy from a branch** (`main` / `/root`), and click **Save**.
-3. Your interactive 3D simulation will be live at `https://<username>.github.io/<repository>/`.
+[context.md](context.md) records the earlier design discussion, including superseded choices. The current app and this README describe the implemented behavior.
+
+With Node.js installed, run the force-direction regression checks from the repository directory:
+
+```sh
+node --test tests/force-direction.test.mjs
+```
+
+These checks exercise the app's force calculation across 600 combinations of flight inputs, frequency, wing length, and force limit, plus baseline magnitude checks. They do not validate the aerodynamic or structural model.
+
+## GitHub Pages deployment
+
+Publish the repository as a static site with no app build step:
+
+1. Push `index.html` and the supporting project files to the branch you want to publish.
+2. In the repository's **Settings → Pages**, select **Deploy from a branch**.
+3. Select that branch, choose **/(root)** as the source folder, and save.
+4. Open the site URL shown in Pages settings once deployment completes.
+
+See [GitHub's publishing-source instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) for the deployment settings. The browser still needs access to the app's externally hosted dependencies.
+
+## Inspiration
+
+Frank Herbert's *Dune* (1965) and Denis Villeneuve's *Dune* (2021) and *Dune: Part Two* (2024) inspired the insect-like flapping motion, variable wing attitude, and compact wing-root mechanism explored here.
