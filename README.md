@@ -8,7 +8,7 @@ An interactive 3D CAD and physics simulation (`index.html`) exploring a high-fre
 ## Literary & Cinematic Inspiration
 
 * **Frank Herbert's *Dune* (1965):** In Herbert's novel, ornithopters (*'thopters*) are described as agile, insect-like craft that *"hum softly on standby like a somnolent insect,"* capable of sustained wingbeat flight, hovering, rapid vectoring, and folding their articulated blades against the hull (*"snicked in to beetle stubs"*) during high-speed dives.
-* **Denis Villeneuve's *Dune* (2021) & *Dune: Part Two* (2024):** The films bring this concept to life with four-winged dragonfly-inspired blades oscillating at high frequencies to hover, dash, and brake in mid-air. See the official Warner Bros. Entertainment clip: [Duncan Steals Ornithopter | Dune Movie Clip](https://packaged-media.redd.it/odl7430rwwu71/pb/m2-res_518p.mp4?m=DASHPlaylist.mpd&var=sgpssan&v=1&e=1798671600&s=4266c1f6fe74a6d9173247ff3a626b7519ceddc4).
+* **Denis Villeneuve's *Dune* (2021) & *Dune: Part Two* (2024):** The films bring this concept to life with four-winged dragonfly-inspired blades oscillating at high frequencies to hover, dash, and brake in mid-air. See the official Warner Bros. Entertainment clip: [Dune Ornithopters](https://packaged-media.redd.it/odl7430rwwu71/pb/m2-res_518p.mp4?m=DASHPlaylist.mpd&var=sgpssan&v=1&e=1798671600&s=4266c1f6fe74a6d9173247ff3a626b7519ceddc4).
 
 ---
 
