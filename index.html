@@ -5769,27 +5769,106 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .ornithopter-controls > * {
   min-width: 0;
 }
-/* Give the two directional tracks their full row on narrow screens. */
-@media (max-width: 39.999rem) {
-  .ornithopter-controls > .gc-slider-container:nth-child(-n + 2) > .flex.items-center {
-    flex-wrap: wrap;
-    row-gap: 0.5rem;
+/* Keep the phone/tablet panel inside the visible browser viewport, including
+   when Safari's address bar changes height. Only the panel scrolls. */
+@media (max-width: 63.999rem) {
+  .ornithopter-app {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    height: 100vh;
+    height: 100svh;
+    height: 100dvh;
+    min-height: 0;
   }
-  .ornithopter-controls > .gc-slider-container:nth-child(-n + 2) > .flex.items-center > .relative {
-    flex-basis: 100%;
-  }
-  .ornithopter-controls > .gc-slider-container:nth-child(-n + 2) > .flex.items-center > .gc-slider-value {
-    margin-left: auto;
+  .ornithopter-viewport {
+    height: min(56.25vw, 40vh);
+    height: min(56.25vw, 40dvh);
+    aspect-ratio: auto;
+    min-height: 0;
   }
   .ornithopter-telemetry {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.25rem;
+    padding: 0.625rem;
+  }
+  .ornithopter-telemetry > div > span:first-child {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .ornithopter-controls {
+    min-height: 0;
+    align-content: start;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    padding: 0.75rem;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    gap: 0.75rem 1rem;
+  }
+  /* A vertical swipe over a horizontal slider must still scroll the panel. */
+  .ornithopter-controls .gc-slider {
+    touch-action: pan-y;
+  }
+  /* Safari should not zoom the viewport when the CAD-view select receives focus. */
+  .ornithopter-controls select {
+    font-size: 16px;
   }
 }
-@media (min-width: 40rem) {
+@media (max-width: 39.999rem) {
+  .ornithopter-controls > .gc-slider-container > .flex.items-center {
+    flex-wrap: nowrap;
+    gap: 0.75rem;
+  }
+  .ornithopter-controls > .gc-slider-container > .flex.items-center > .relative {
+    flex-basis: auto;
+  }
+  .ornithopter-controls .gc-slider-value {
+    font-size: 13px;
+  }
+  .ornithopter-controls > .gc-slider-container:nth-child(-n + 2) .gc-slider-value {
+    min-width: 0 !important;
+  }
+  .ornithopter-telemetry > div > span:last-child {
+    font-size: 13px;
+  }
+}
+/* Short landscape phones need usable canvas height rather than a wide strip. */
+@media (orientation: landscape) and (min-width: 35rem) and (max-width: 63.999rem) and (max-height: 33rem) {
+  .ornithopter-app {
+    grid-template-columns: minmax(0, 1fr) clamp(16rem, 42vw, 23rem);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "viewport controls" "telemetry controls";
+  }
   .ornithopter-viewport {
-    aspect-ratio: 16 / 10;
+    grid-area: viewport;
+    height: auto;
+    aspect-ratio: auto;
+  }
+  .ornithopter-telemetry {
+    grid-area: telemetry;
+    border-bottom: 0;
+  }
+  .ornithopter-controls {
+    grid-area: controls;
+    grid-template-columns: minmax(0, 1fr);
+    border-left: 1px solid var(--border);
+  }
+  .ornithopter-controls > * {
+    grid-column: 1;
+  }
+  .ornithopter-controls .gc-slider-value {
+    min-width: 0 !important;
+    font-size: 13px;
+  }
+  .ornithopter-controls > .gc-slider-container:nth-child(-n + 2) > .flex > .relative > .flex.justify-between {
+    font-size: 10px;
+  }
+  .ornithopter-controls > .gc-slider-container:nth-child(-n + 2) button {
+    padding-inline: 0.125rem;
+    font-size: 10px;
   }
 }
 @media (min-width: 64rem) {

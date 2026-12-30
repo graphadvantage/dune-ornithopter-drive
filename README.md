@@ -31,6 +31,8 @@ An internet connection is required: the HTML imports React, Three.js, UI compone
 
 ## Controls and navigation
 
+On desktop, controls appear in a right sidebar. On smaller portrait screens, the viewport and the single row of four telemetry metrics stay visible while the compact controls panel scrolls beneath them. Short landscape phones use a split view, with the simulation and metrics on the left and scrolling controls on the right. Slider values stay beside their tracks. Swipe vertically over the panel to scroll, or drag a slider horizontally to adjust it.
+
 | Control | Range or options | Default | Behavior |
 | --- | --- | --- | --- |
 | Forward / Reverse | −5 to +5 m/s | 0 m/s | Negative values select reverse; positive values select forward. Changes the stroke plane, sweep, feathering, and directional force. |
