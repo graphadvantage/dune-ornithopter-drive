@@ -2,9 +2,20 @@
 
 An interactive 3D concept model of a three-wheel friction-driven spherical wing root, inspired by the insect-like ornithopters of *Dune*. Explore figure-8 flapping, automatic feathering, variable wing length, and semi-rigid wing deflection in a browser.
 
+The app is a single HTML file with no build step. It combines a CAD-style assembly view with simplified kinematics and force estimates; it is an exploratory visualization rather than a validated flight or structural simulator.
+
+<img src="screenshot.png" width="830" alt="ornithropter drive simulator" />
+
 [Open the live demo](https://graphadvantage.github.io/dune-ornithopter-drive/)
 
-The app is a single HTML file with no build step. It combines a CAD-style assembly view with simplified kinematics and force estimates; it is an exploratory visualization rather than a validated flight or structural simulator.
+
+
+## Literary & Cinematic Inspiration
+
+- **Frank Herbert's *Dune* (1965):** Ornithopters (*'thopters*) are agile, insect-like craft that *"hum softly on standby like a somnolent insect."* Their articulated wings carry them through the skies of Arrakis, then fold against the hull—*"snicked in to beetle stubs"*—for a dive. That combination of flapping flight, variable wing attitude, and compact machinery is the starting point for this project.
+- **Denis Villeneuve's *Dune* (2021) & *Dune: Part Two* (2024):** The films give the concept its dragonfly-like silhouette: rapidly beating blades, hovering, sudden dashes, and dramatic wing-folding dives. This model explores a small piece of that cinematic machinery: how a spherical friction drive might produce a wing's figure-8 motion and feathering. Watch: [Dune Ornithopters](https://packaged-media.redd.it/odl7430rwwu71/pb/m2-res_518p.mp4?m=DASHPlaylist.mpd&var=sgpssan&v=1&e=1798671600&s=4266c1f6fe74a6d9173247ff3a626b7519ceddc4).
+
+The spice must flow.
 
 ## Run locally
 
@@ -19,8 +30,6 @@ Then open [the local app](http://127.0.0.1:8000/).
 An internet connection is required: the HTML imports React, Three.js, UI components, and fonts from external hosts. The app requires no package installation; Python is only needed for the optional local server.
 
 ## Controls and navigation
-
-The control panel appears on the right on desktop and below the viewport on smaller screens. On phones, the directional sliders use full-width tracks and the telemetry uses a compact two-column layout.
 
 | Control | Range or options | Default | Behavior |
 | --- | --- | --- | --- |
@@ -123,18 +132,3 @@ node --test tests/force-direction.test.mjs
 ```
 
 These checks exercise the app's force calculation across 600 combinations of flight inputs, frequency, wing length, and force limit, plus baseline magnitude checks. They do not validate the aerodynamic or structural model.
-
-## GitHub Pages deployment
-
-Publish the repository as a static site with no app build step:
-
-1. Push `index.html` and the supporting project files to the branch you want to publish.
-2. In the repository's **Settings → Pages**, select **Deploy from a branch**.
-3. Select that branch, choose **/(root)** as the source folder, and save.
-4. Open the site URL shown in Pages settings once deployment completes.
-
-See [GitHub's publishing-source instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) for the deployment settings. The browser still needs access to the app's externally hosted dependencies.
-
-## Inspiration
-
-Frank Herbert's *Dune* (1965) and Denis Villeneuve's *Dune* (2021) and *Dune: Part Two* (2024) inspired the insect-like flapping motion, variable wing attitude, and compact wing-root mechanism explored here.
