@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dune Ornithopter Drive — 3-DOF Spherical Friction Wing Actuator</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b0e14;
+      color: #e6edf3;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    #app {
+      display: flex;
+      width: 100vw;
+      height: 100vh;
+    }
+    #viewport {
+      position: relative;
+      flex: 1 1 auto;
+      height: 100%;
+      overflow: hidden;
+    }
+    #title-overlay {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: rgba(230, 237, 243, 0.85);
+      pointer-events: none;
+      user-select: none;
+    }
+    #root-load-overlay {
+      position: absolute;
+      bottom: 14px;
+      left: 16px;
+      font-size: 20px;
+      font-weight: 600;
+      color: rgba(230, 237, 243, 0.9);
+      pointer-events: none;
+      user-select: none;
+      white-space: nowrap;
+    }
+    #thrust-label {
+      position: absolute;
+      font-size: 20px;
+      font-weight: 700;
+      color: rgba(56, 189, 248, 0.92);
+      pointer-events: none;
+      user-select: none;
+      transform: translate(-50%, -50%);
+      display: none;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+    }
+    #controls {
+      width: 340px;
+      min-width: 310px;
+      max-width: 380px;
+      height: 100%;
+      background: #121722;
+      border-left: 1px solid #222b3a;
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .panel-section {
+      background: #171e2c;
+      border: 1px solid #242f42;
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #8b9bb4;
+    }
+    .control-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .control-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    .control-val {
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      color: #38bdf8;
+    }
+    .slider-track-wrapper {
+      position: relative;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .hover-marker {
+      font-size: 10px;
+      color: #94a3b8;
+      margin-bottom: 2px;
+      text-align: center;
+      width: 100%;
+      pointer-events: none;
+    }
+    .center-tick {
+      position: absolute;
+      bottom: 3px;
+      left: 50%;
+      width: 2px;
+      height: 10px;
+      background: #64748b;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      background: #283347;
+      border-radius: 3px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+    .toggle-row input {
+      accent-color: #38bdf8;
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+    .btn {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn:hover { background: #293548; }
+    .status-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .wheel-card {
+      background: #111621;
+      border: 1px solid #222c3d;
+      border-radius: 6px;
+      padding: 6px;
+      text-align: center;
+      font-size: 11px;
+    }
+    .wheel-card .w-name { color: #94a3b8; font-weight: 600; }
+    .wheel-card .w-state { margin-top: 2px; font-weight: 700; color: #34d399; }
+    .wheel-card.indexing .w-state { color: #f472b6; }
+    .wheel-card.spike .w-state { color: #fbbf24; }
+    @media (max-width: 780px) {
+      #app { flex-direction: column; }
+      #viewport { height: 58vh; }
+      #controls { width: 100%; max-width: none; height: 42vh; border-left: none; border-top: 1px solid #222b3a; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <div id="viewport">
+      <div id="title-overlay">Dune Ornithopter Drive</div>
+      <div id="root-load-overlay">Wing Root Load: <span id="root-load-val">0</span> g</div>
+      <div id="thrust-label">0 g</div>
+    </div>
+
+    <aside id="controls">
+      <div class="panel-section">
+        <div class="section-title">Flight Vector & Envelope</div>
+
+        <div class="control-row">
+          <div class="control-header">
+            <span>Forward / Reverse</span>
+            <span class="control-val" id="val-fwd">0.0 m/s</span>
+          </div>
+          <div class="slider-track-wrapper">
+            <div class="hover-marker">Hover</div>
+            <input type="range" id="sl-fwd" min="-15" max="15" step="0.5" value="0" />
+            <div class="center-tick"></div>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <div class="control-header">
+            <span>Climb / Descend</span>
+            <span class="control-val" id="val-climb">0.0 m/s</span>
+          </div>
+          <div class="slider-track-wrapper">
+            <div class="hover-marker">Hover</div>
+            <input type="range" id="sl-climb" min="-10" max="10" step="0.5" value="0" />
+            <div class="center-tick"></div>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <div class="control-header">
+            <span>Flapping Frequency</span>
+            <span class="control-val" id="val-freq">14.0 Hz</span>
+          </div>
+          <input type="range" id="sl-freq" min="1" max="30" step="0.5" value="14" />
+        </div>
+
+        <div class="control-row">
+          <div class="control-header">
+            <span>Wing Length</span>
+            <span class="control-val" id="val-len">1.0x</span>
+          </div>
+          <input type="range" id="sl-len" min="1.0" max="10.0" step="0.1" value="1.0" />
+        </div>
+
+        <div class="control-row">
+          <div class="control-header">
+            <span>Thrust Limit (Root Failure)</span>
+            <span class="control-val" id="val-limit">1000 g</span>
+          </div>
+          <input type="range" id="sl-limit" min="0" max="1600" step="10" value="1000" />
+        </div>
+
+        <label class="toggle-row">
+          <span>Show Airflow</span>
+          <input type="checkbox" id="chk-airflow" checked />
+        </label>
+      </div>
+
+      <div class="panel-section">
+        <div class="section-title">Spring-Backed Voice Coil Indexing</div>
+
+        <label class="toggle-row">
+          <span>Auto Dead-Center Lift & Index</span>
+          <input type="checkbox" id="chk-auto-index" checked />
+        </label>
+
+        <button class="btn" id="btn-index-now">Trigger VCA Lift-Off Cycle</button>
+
+        <div class="status-grid">
+          <div class="wheel-card" id="card-w0">
+            <div class="w-name">W1 Flap</div>
+            <div class="w-state" id="state-w0">Spring Grip</div>
+          </div>
+          <div class="wheel-card" id="card-w1">
+            <div class="w-name">W2 Sweep</div>
+            <div class="w-state" id="state-w1">Spring Grip</div>
+          </div>
+          <div class="wheel-card" id="card-w2">
+            <div class="w-name">W3 Pitch</div>
+            <div class="w-state" id="state-w2">Spring Grip</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const viewport = document.getElementById('viewport');
+    const rootLoadValEl = document.getElementById('root-load-val');
+    const thrustLabelEl = document.getElementById('thrust-label');
+
+    const slFwd = document.getElementById('sl-fwd');
+    const slClimb = document.getElementById('sl-climb');
+    const slFreq = document.getElementById('sl-freq');
+    const slLen = document.getElementById('sl-len');
+    const slLimit = document.getElementById('sl-limit');
+    const chkAirflow = document.getElementById('chk-airflow');
+    const chkAutoIndex = document.getElementById('chk-auto-index');
+    const btnIndexNow = document.getElementById('btn-index-now');
+
+    const valFwd = document.getElementById('val-fwd');
+    const valClimb = document.getElementById('val-climb');
+    const valFreq = document.getElementById('val-freq');
+    const valLen = document.getElementById('val-len');
+    const valLimit = document.getElementById('val-limit');
+
+    const state = {
+      fwd: 0,
+      climb: 0,
+      freq: 14,
+      wingLen: 1.0,
+      thrustLimit: 1000,
+      showAirflow: true,
+      autoIndex: true,
+      phase: 0,
+      indexTimer: 0,
+      activeIndexWheel: -1,
+      manualIndexQueue: false,
+      wheelIndexOffsets: [0, 0, 0]
+    };
+
+    function bindSlider(input, labelEl, formatter, key) {
+      const update = () => {
+        const v = parseFloat(input.value);
+        state[key] = v;
+        labelEl.textContent = formatter(v);
+      };
+      input.addEventListener('input', update);
+      update();
+    }
+
+    bindSlider(slFwd, valFwd, v => `${v.toFixed(1)} m/s`, 'fwd');
+    bindSlider(slClimb, valClimb, v => `${v.toFixed(1)} m/s`, 'climb');
+    bindSlider(slFreq, valFreq, v => `${v.toFixed(1)} Hz`, 'freq');
+    bindSlider(slLen, valLen, v => `${v.toFixed(1)}x`, 'wingLen');
+    bindSlider(slLimit, valLimit, v => `${Math.round(v)} g`, 'thrustLimit');
+
+    chkAirflow.addEventListener('change', () => {
+      state.showAirflow = chkAirflow.checked;
+      airflowGroup.visible = state.showAirflow;
+    });
+    chkAutoIndex.addEventListener('change', () => {
+      state.autoIndex = chkAutoIndex.checked;
+    });
+    btnIndexNow.addEventListener('click', () => {
+      state.manualIndexQueue = true;
+    });
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0e14);
+
+    const camera = new THREE.PerspectiveCamera(42, viewport.clientWidth / viewport.clientHeight, 0.05, 100);
+    camera.position.set(3.2, 1.8, 3.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+    viewport.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+
+    scene.add(new THREE.AmbientLight(0x94a3b8, 0.85));
+    const dirLight1 = new THREE.DirectionalLight(0xffffff, 1.8);
+    dirLight1.position.set(5, 8, 6);
+    scene.add(dirLight1);
+    const dirLight2 = new THREE.DirectionalLight(0x38bdf8, 0.7);
+    dirLight2.position.set(-5, -3, -4);
+    scene.add(dirLight2);
+
+    const grid = new THREE.GridHelper(16, 32, 0x1e293b, 0x131a26);
+    grid.position.y = -1.3;
+    scene.add(grid);
+
+    const matHousing = new THREE.MeshStandardMaterial({ color: 0x263040, metalness: 0.7, roughness: 0.35 });
+    const matSocket = new THREE.MeshStandardMaterial({ color: 0xdbeafe, metalness: 0.1, roughness: 0.4, transparent: true, opacity: 0.45 });
+    const matSphere = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.22 });
+    const matTire = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.1, roughness: 0.65 });
+    const matMotor = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.65, roughness: 0.3 });
+    const matVCA = new THREE.MeshStandardMaterial({ color: 0xf43f5e, metalness: 0.55, roughness: 0.35 });
+    const matSpring = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.25 });
+    const matSpar = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.4, roughness: 0.4 });
+    const matMembrane = new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      metalness: 0.15,
+      roughness: 0.25,
+      transparent: true,
+      opacity: 0.58,
+      side: THREE.DoubleSide
+    });
+
+    const driveAssembly = new THREE.Group();
+    driveAssembly.rotation.set(0, Math.PI / 2, Math.PI);
+    scene.add(driveAssembly);
+
+    const sphereRadius = 0.48;
+    const rollerRadius = 0.16;
+
+    const baseCupGeo = new THREE.SphereGeometry(sphereRadius + 0.08, 32, 24, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.48);
+    const baseCup = new THREE.Mesh(baseCupGeo, matHousing);
+    baseCup.rotation.x = Math.PI / 2;
+    driveAssembly.add(baseCup);
+
+    const retainerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(sphereRadius + 0.03, 0.035, 16, 48),
+      matSocket
+    );
+    driveAssembly.add(retainerRing);
+
+    const wheelStations = [];
+    const wheelDirs = [
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(0, 0, -1)
+    ];
+    const spinAxes = [
+      new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(0, 1, 0)
+    ];
+
+    wheelDirs.forEach((dir, idx) => {
+      const station = new THREE.Group();
+      const pivotGroup = new THREE.Group();
+
+      const contactDist = sphereRadius + rollerRadius;
+      pivotGroup.position.copy(dir).multiplyScalar(contactDist);
+
+      const wheelMesh = new THREE.Group();
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(rollerRadius, rollerRadius, 0.09, 28), matTire);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(rollerRadius * 0.65, rollerRadius * 0.65, 0.11, 20), matMotor);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.095, rollerRadius * 1.95), matSpring);
+
+      const qAlign = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), spinAxes[idx]);
+      tire.quaternion.copy(qAlign);
+      hub.quaternion.copy(qAlign);
+      stripe.quaternion.copy(qAlign);
+
+      wheelMesh.add(tire, hub, stripe);
+      pivotGroup.add(wheelMesh);
+
+      const armOffset = dir.clone().multiplyScalar(0.28);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.36), matHousing);
+      arm.position.copy(armOffset);
+      arm.lookAt(pivotGroup.position);
+      pivotGroup.add(arm);
+
+      const vcaBody = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 18), matVCA);
+      vcaBody.position.copy(dir).multiplyScalar(0.45);
+      vcaBody.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      pivotGroup.add(vcaBody);
+
+      const preloadSpring = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.16, 14), matSpring);
+      preloadSpring.position.copy(dir).multiplyScalar(0.28);
+      preloadSpring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      pivotGroup.add(preloadSpring);
+
+      station.add(pivotGroup);
+      driveAssembly.add(station);
+
+      wheelStations.push({
+        pivotGroup,
+        wheelMesh,
+        preloadSpring,
+        dir: dir.clone(),
+        spinAxis: spinAxes[idx].clone(),
+        basePos: dir.clone().multiplyScalar(contactDist),
+        wheelAngle: 0,
+        liftAmount: 0
+      });
+    });
+
+    const spherePivot = new THREE.Group();
+    scene.add(spherePivot);
+
+    const centralSphere = new THREE.Mesh(new THREE.SphereGeometry(sphereRadius, 36, 28), matSphere);
+    const equatorBand = new THREE.Mesh(new THREE.TorusGeometry(sphereRadius + 0.004, 0.012, 10, 48), matTire);
+    equatorBand.rotation.y = Math.PI / 2;
+    spherePivot.add(centralSphere, equatorBand);
+
+    const wingRoot = new THREE.Group();
+    wingRoot.position.set(sphereRadius, 0, 0);
+    spherePivot.add(wingRoot);
+
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, 0.18, 20), matHousing);
+    collar.rotation.z = -Math.PI / 2;
+    collar.position.x = 0.06;
+    wingRoot.add(collar);
+
+    const numSegments = 14;
+    const baseSpan = 1.65;
+    const chordWidth = 0.42;
+    const wingSegments = [];
+
+    let parentSeg = wingRoot;
+    for (let i = 0; i < numSegments; i++) {
+      const segGroup = new THREE.Group();
+      segGroup.position.x = i === 0 ? 0.12 : (baseSpan / numSegments);
+
+      const t = i / (numSegments - 1);
+      const chordScale = Math.sin(Math.pow(1 - t * 0.88, 0.7) * Math.PI * 0.85) * 0.95 + 0.15;
+      const segLen = baseSpan / numSegments;
+
+      const spar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.024 * (1 - t * 0.65), 0.028 * (1 - t * 0.65), segLen * 1.04, 10),
+        matSpar
+      );
+      spar.rotation.z = -Math.PI / 2;
+      spar.position.set(segLen * 0.5, 0, 0.08 * chordScale);
+      segGroup.add(spar);
+
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(segLen * 1.02, 0.012, chordWidth * chordScale),
+        matMembrane
+      );
+      blade.position.set(segLen * 0.5, 0, -0.05 * chordScale);
+      segGroup.add(blade);
+
+      parentSeg.add(segGroup);
+      wingSegments.push(segGroup);
+      parentSeg = segGroup;
+    }
+
+    const thrustArrowGroup = new THREE.Group();
+    const arrowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42 });
+    const shaftMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 14), arrowMat);
+    shaftMesh.position.y = 0.5;
+    const coneMesh = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 16), arrowMat);
+    coneMesh.position.y = 1.12;
+    thrustArrowGroup.add(shaftMesh, coneMesh);
+    thrustArrowGroup.visible = false;
+    scene.add(thrustArrowGroup);
+
+    const airflowGroup = new THREE.Group();
+    scene.add(airflowGroup);
+
+    const numTraces = 36;
+    const traceLength = 0.22;
+    const traces = [];
+
+    for (let i = 0; i < numTraces; i++) {
+      const geo = new THREE.BufferGeometry();
+      const positions = new Float32Array(6);
+      const colors = new Float32Array(6);
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      const mat = new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.85
+      });
+      const line = new THREE.Line(geo, mat);
+      airflowGroup.add(line);
+
+      traces.push({
+        line,
+        spanFrac: 0.15 + (i % 12) / 12 * 0.82,
+        chordOffset: (Math.floor(i / 12) - 1) * 0.16,
+        phaseOffset: (i * 0.37) % 1
+      });
+    }
+
+    const colorLow = new THREE.Color(0x1d4ed8);
+    const colorMid = new THREE.Color(0x8b5cf6);
+    const colorHigh = new THREE.Color(0xff1493);
+    const tmpColor = new THREE.Color();
+
+    const targetCenter = new THREE.Vector3();
+    function updateDynamicCentering() {
+      const spanWorld = baseSpan * state.wingLen;
+      targetCenter.set(sphereRadius + spanWorld * 0.42, 0, 0);
+      controls.target.lerp(targetCenter, 0.08);
+    }
+
+    const prevQuat = new THREE.Quaternion();
+    const currQuat = new THREE.Quaternion();
+    const deltaQuat = new THREE.Quaternion();
+    let prevOmega = new THREE.Vector3();
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      state.phase += 2 * Math.PI * state.freq * dt;
+      const p = state.phase;
+
+      const fwd = state.fwd;
+      const climb = state.climb;
+      const speedMag = Math.hypot(fwd, climb);
+      const isHover = speedMag < 0.05;
+      const L = state.wingLen;
+
+      const hoverScale = Math.pow(L, -1.15);
+      const baseFlapAmp = 0.68 * hoverScale + Math.min(0.28, speedMag * 0.015);
+      const baseSweepAmp = 0.24 * hoverScale + Math.min(0.22, Math.abs(fwd) * 0.014);
+
+      const hoverLiftEquilibrium = 420;
+      const dynamicAeroForce = (speedMag * 28.5) * Math.pow(L, 1.35) * (state.freq / 14.0);
+      const unclippedTotalLoad = hoverLiftEquilibrium + dynamicAeroForce;
+
+      let limitScale = 1.0;
+      if (state.thrustLimit <= 0) {
+        limitScale = 0.0;
+      } else if (unclippedTotalLoad > state.thrustLimit) {
+        limitScale = Math.max(0.08, Math.pow(state.thrustLimit / unclippedTotalLoad, 0.65));
+      }
+
+      const flapAmp = baseFlapAmp * limitScale;
+      const sweepAmp = baseSweepAmp * limitScale;
+
+      const strokeTilt = Math.atan2(fwd, 12 + climb * 0.6);
+
+      const flapAngle = flapAmp * Math.sin(p);
+      const sweepAngle = sweepAmp * Math.sin(2 * p) + strokeTilt * 0.55;
+
+      const strokeVel = Math.cos(p);
+      const pitchBias = -strokeTilt * 0.65 - (climb * 0.025);
+      const dynamicFeather = (0.58 * limitScale) * strokeVel + pitchBias;
+
+      const euler = new THREE.Euler(dynamicFeather, sweepAngle, flapAngle, 'ZYX');
+      currQuat.setFromEuler(euler);
+      spherePivot.quaternion.copy(currQuat);
+
+      deltaQuat.copy(currQuat).multiply(prevQuat.clone().invert());
+      const angleDelta = 2 * Math.acos(Math.min(1, Math.abs(deltaQuat.w)));
+      const omega = new THREE.Vector3();
+      if (angleDelta > 1e-5 && dt > 0) {
+        const s = Math.sin(angleDelta / 2);
+        omega.set(deltaQuat.x / s, deltaQuat.y / s, deltaQuat.z / s).multiplyScalar(angleDelta / dt);
+      }
+      const alpha = omega.clone().sub(prevOmega).divideScalar(Math.max(dt, 1e-4));
+      prevQuat.copy(currQuat);
+      prevOmega.copy(omega);
+
+      const segLen = (baseSpan * L) / numSegments;
+      const flexLoad = (flapAmp * state.freq * 0.012) * Math.pow(L, 0.75);
+      wingSegments.forEach((seg, idx) => {
+        seg.position.x = idx === 0 ? 0.12 : segLen;
+        seg.children[0].scale.y = L;
+        seg.children[1].scale.x = L;
+
+        const frac = (idx + 1) / numSegments;
+        const lagBend = -Math.cos(p - frac * 0.45) * flexLoad * frac * 0.14;
+        const twistFlex = -Math.sin(p - frac * 0.35) * flexLoad * frac * 0.08;
+        seg.rotation.z = lagBend;
+        seg.rotation.x = twistFlex;
+      });
+
+      const nearDeadCenter = Math.abs(Math.cos(p)) < 0.15;
+      if ((state.autoIndex && nearDeadCenter && Math.sin(p) > 0.95 && state.activeIndexWheel === -1 && state.indexTimer <= 0) || state.manualIndexQueue) {
+        state.manualIndexQueue = false;
+        state.activeIndexWheel = (state.activeIndexWheel + 1) % 3;
+        state.indexTimer = 0.18;
+      }
+
+      if (state.indexTimer > 0) {
+        state.indexTimer -= dt;
+        if (state.indexTimer <= 0) {
+          if (state.activeIndexWheel >= 0) {
+            state.wheelIndexOffsets[state.activeIndexWheel] += 0.45;
+          }
+          state.activeIndexWheel = -1;
+        }
+      }
+
+      const highGSpike = (unclippedTotalLoad > state.thrustLimit * 0.85) || speedMag > 8;
+
+      wheelStations.forEach((ws, idx) => {
+        const isIndexing = state.activeIndexWheel === idx && state.indexTimer > 0;
+        const cardEl = document.getElementById(`card-w${idx}`);
+        const stateEl = document.getElementById(`state-w${idx}`);
+
+        if (isIndexing) {
+          ws.liftAmount = THREE.MathUtils.lerp(ws.liftAmount, 0.055, 0.35);
+          ws.wheelAngle += 14 * dt;
+          cardEl.className = 'wheel-card indexing';
+          stateEl.textContent = 'VCA Lift/Index';
+        } else {
+          ws.liftAmount = THREE.MathUtils.lerp(ws.liftAmount, 0, 0.35);
+          const rContact = ws.dir.clone().multiplyScalar(sphereRadius);
+          const vSurf = new THREE.Vector3().crossVectors(omega, rContact);
+          const tangentDir = new THREE.Vector3().crossVectors(ws.spinAxis, ws.dir).normalize();
+          const vTangential = vSurf.dot(tangentDir);
+          ws.wheelAngle += (vTangential / rollerRadius) * dt;
+
+          if (highGSpike) {
+            cardEl.className = 'wheel-card spike';
+            stateEl.textContent = 'VCA Boost';
+          } else {
+            cardEl.className = 'wheel-card';
+            stateEl.textContent = 'Spring Grip';
+          }
+        }
+
+        ws.pivotGroup.position.copy(ws.basePos).addScaledVector(ws.dir, ws.liftAmount);
+        ws.preloadSpring.scale.y = 1 - ws.liftAmount * 4.5;
+        ws.wheelMesh.setRotationFromAxisAngle(ws.spinAxis, ws.wheelAngle + state.wheelIndexOffsets[idx]);
+      });
+
+      const netThrustG = isHover ? 0 : Math.round(dynamicAeroForce * limitScale);
+      if (netThrustG <= 0) {
+        thrustArrowGroup.visible = false;
+        thrustLabelEl.style.display = 'none';
+      } else {
+        thrustArrowGroup.visible = true;
+        thrustLabelEl.style.display = 'block';
+        thrustLabelEl.textContent = `${netThrustG} g`;
+
+        const forceDir = new THREE.Vector3(fwd, climb, 0).normalize();
+        const arrowLen = Math.min(2.6, 0.55 + (netThrustG / 1600) * 2.05);
+        thrustArrowGroup.position.set(sphereRadius + baseSpan * L * 0.45, 0, 0);
+        thrustArrowGroup.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), forceDir);
+        thrustArrowGroup.scale.set(1, arrowLen, 1);
+
+        const tipWorld = thrustArrowGroup.position.clone().addScaledVector(forceDir, arrowLen + 0.25);
+        tipWorld.project(camera);
+        const sx = (tipWorld.x * 0.5 + 0.5) * viewport.clientWidth;
+        const sy = (-tipWorld.y * 0.5 + 0.5) * viewport.clientHeight;
+        thrustLabelEl.style.left = `${sx}px`;
+        thrustLabelEl.style.top = `${sy}px`;
+      }
+
+      const instAero = Math.abs(Math.cos(p)) * (hoverLiftEquilibrium * 0.45 + dynamicAeroForce * limitScale * 1.15);
+      const taperedInertiaFactor = 0.042 * Math.pow(L, 1.35);
+      const instInertial = Math.min(4800, alpha.length() * taperedInertiaFactor);
+      const instRootLoadG = Math.round(instAero + instInertial);
+      rootLoadValEl.textContent = instRootLoadG;
+
+      if (state.showAirflow) {
+        const spanWorld = baseSpan * L;
+        traces.forEach(tr => {
+          tr.phaseOffset = (tr.phaseOffset + dt * (0.8 + state.freq * 0.08 + speedMag * 0.06)) % 1;
+          const xLocal = sphereRadius + tr.spanFrac * spanWorld;
+          const wingPoint = new THREE.Vector3(xLocal, 0, tr.chordOffset);
+          wingPoint.applyQuaternion(currQuat);
+
+          const tipSpeed = Math.abs(Math.cos(p)) * flapAmp * state.freq * tr.spanFrac * 0.35;
+          const localVel = Math.min(1, (tipSpeed + speedMag * 0.04) / 2.2);
+
+          const wakeDir = new THREE.Vector3(-fwd * 0.08, -1.0 - climb * 0.06, -0.35).normalize();
+          const drift = tr.phaseOffset * 0.38;
+
+          const startPos = wingPoint.clone().addScaledVector(wakeDir, drift);
+          const endPos = startPos.clone().addScaledVector(wakeDir, traceLength * (0.6 + localVel * 0.6));
+
+          const posAttr = tr.line.geometry.attributes.position;
+          posAttr.setXYZ(0, startPos.x, startPos.y, startPos.z);
+          posAttr.setXYZ(1, endPos.x, endPos.y, endPos.z);
+          posAttr.needsUpdate = true;
+
+          if (localVel < 0.5) {
+            tmpColor.copy(colorLow).lerp(colorMid, localVel * 2);
+          } else {
+            tmpColor.copy(colorMid).lerp(colorHigh, (localVel - 0.5) * 2);
+          }
+
+          const colAttr = tr.line.geometry.attributes.color;
+          colAttr.setXYZ(0, colorLow.r, colorLow.g, colorLow.b);
+          colAttr.setXYZ(1, tmpColor.r, tmpColor.g, tmpColor.b);
+          colAttr.needsUpdate = true;
+        });
+      }
+
+      updateDynamicCentering();
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = viewport.clientWidth / viewport.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(viewport.clientWidth, viewport.clientHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
