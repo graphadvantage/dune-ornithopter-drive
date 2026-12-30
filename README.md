@@ -52,6 +52,7 @@ Both directional sliders have a center detent and a **Hover** button that return
 - **Zoom:** scroll with a mouse or trackpad, or pinch with two fingers.
 - **Centering:** the camera automatically centers and frames the assembly, wing, and wingtip trace. The airflow surface is excluded from both centering and automatic zoom, so it may extend beyond the viewport. Zoom out manually to inspect more of the wake.
 - **Camera presets:** selecting a CAD view resets the orbit and zoom to that preset. There is no separate pan control.
+- **Source code:** the centered GitHub icon at the bottom of the controls opens this repository in a new tab. It sits at the bottom of the desktop sidebar and follows the controls as a scrollable row on mobile.
 
 ## Reading the visualization
 

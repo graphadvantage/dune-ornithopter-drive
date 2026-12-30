@@ -11,7 +11,7 @@ function z(a){var b={tagName:a.tagName.toUpperCase(),attributes:{}},c=["role","j
 window.addEventListener("request_window_open",a=>{var b=a.detail;r.then(c=>{c.sendMessage("REQUEST_WINDOW_OPEN",{url:b.url,target:b.target,features:b.features})})});window.sandboxConsoleLog=(a,b)=>{r.then(c=>{c.sendMessage("CONSOLE_LOG",{logLevel:a,message:b})})};if(document.querySelector('meta[name="enable-onep-api"]')?.getAttribute("content")==="true"){let a=!1;window.claimPortReady=()=>{if(a)return null;a=!0;return u}}window.logError=x;}).call(this);</script><script>(function(){window.open=(a,b,c)=>{var d;a&&(d=a instanceof URL?a.toString():String(a));window.dispatchEvent(new CustomEvent("request_window_open",{detail:{url:d,target:b,features:c}}));return null};var e,f,g,h,k,l=!1,m=!1;function n(){k=h=g=f=e=void 0;m=l=!1}
 function p(a){if(a.button===0){var b=(a.target instanceof Element?a.target:null)?.closest("a")??void 0;if(a.type!=="mousedown"||!m||b==null||e!==b)if(b){var c=b.getBoundingClientRect();e=b;f=c.left;g=c.top;h=a.clientX;k=a.clientY;l=!1;m=a.type==="pointerdown"}else n()}}function q(a){e!=null&&h!==void 0&&k!==void 0&&(Math.abs(a.clientX-h)>5||Math.abs(a.clientY-k)>5)&&(l=!0)}window.addEventListener("pointerdown",p,!0);window.addEventListener("mousedown",p,!0);
 window.addEventListener("pointermove",q,!0);window.addEventListener("mousemove",q,!0);window.addEventListener("pointercancel",n,!0);
-window.addEventListener("click",a=>{var b=(a.target instanceof Element?a.target:null)?.closest("a"),c=b?.getBoundingClientRect();c=c!==void 0&&f!==void 0&&g!==void 0&&(Math.abs(c.left-f)>5||Math.abs(c.top-g)>5);var d=l||h!==void 0&&k!==void 0&&(Math.abs(a.clientX-h)>5||Math.abs(a.clientY-k)>5);c=a.detail>0&&b!=null&&e===b&&d&&c;n();b&&b.hasAttribute("href")&&(b=b.getAttribute("href")??"",d=b.trim(),d.startsWith("#")||(d=d.replace(/[\u0000-\u0020]+/g,""),d===""||/^javascript:/i.test(d)?a.preventDefault():
+window.addEventListener("click",a=>{if(a.target instanceof Element&&a.target.closest("a[data-native-link]"))return;var b=(a.target instanceof Element?a.target:null)?.closest("a"),c=b?.getBoundingClientRect();c=c!==void 0&&f!==void 0&&g!==void 0&&(Math.abs(c.left-f)>5||Math.abs(c.top-g)>5);var d=l||h!==void 0&&k!==void 0&&(Math.abs(a.clientX-h)>5||Math.abs(a.clientY-k)>5);c=a.detail>0&&b!=null&&e===b&&d&&c;n();b&&b.hasAttribute("href")&&(b=b.getAttribute("href")??"",d=b.trim(),d.startsWith("#")||(d=d.replace(/[\u0000-\u0020]+/g,""),d===""||/^javascript:/i.test(d)?a.preventDefault():
 c||a.defaultPrevented?(a.preventDefault(),a.stopPropagation()):(a.preventDefault(),a.stopPropagation(),window.dispatchEvent(new CustomEvent("request_window_open",{detail:{url:b,target:"_blank"}})))))},!0);}).call(this);</script><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet"><title>Ornithopter Drive</title><script type="module" crossorigin="">
 import { jsx, jsxs } from 'https://widgetlibs.static.usercontent.goog/react/jsx-runtime-Dc9ViRTo.js';
 import * as React from 'https://widgetlibs.static.usercontent.goog/react-Dd1pKoqe.js';
@@ -3166,7 +3166,29 @@ function Widget() {
             onCheckedChange: setShowAirflow
           }
         )
-      ] })
+      ] }),
+      /* @__PURE__ */ jsx("div", {
+        className: "ornithopter-repository",
+        children: /* @__PURE__ */ jsx("a", {
+          href: "https://github.com/graphadvantage/dune-ornithopter-drive",
+          target: "_blank",
+          rel: "noopener noreferrer",
+          "data-native-link": "",
+          "aria-label": "View Dune Ornithopter Drive on GitHub (opens in a new tab)",
+          title: "View project on GitHub",
+          children: /* @__PURE__ */ jsx("svg", {
+            width: 24,
+            height: 24,
+            viewBox: "0 0 16 16",
+            fill: "currentColor",
+            "aria-hidden": true,
+            focusable: "false",
+            children: /* @__PURE__ */ jsx("path", {
+              d: "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+            })
+          })
+        })
+      })
     ] })
   ] });
 }
@@ -5769,6 +5791,33 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .ornithopter-controls > * {
   min-width: 0;
 }
+.ornithopter-repository {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  align-self: end;
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+}
+.ornithopter-repository a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: inherit;
+  opacity: 0.75;
+  text-decoration: none;
+}
+.ornithopter-repository a:hover {
+  opacity: 1;
+}
+.ornithopter-repository a:focus-visible {
+  opacity: 1;
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
 /* Keep the phone/tablet panel inside the visible browser viewport, including
    when Safari's address bar changes height. Only the panel scrolls. */
 @media (max-width: 63.999rem) {
@@ -5894,7 +5943,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   .ornithopter-controls {
     grid-area: controls;
     grid-template-columns: minmax(0, 1fr);
-    align-content: start;
+    grid-template-rows: repeat(6, max-content) minmax(min-content, 1fr);
+    align-content: stretch;
     gap: 1.25rem;
     overflow-y: auto;
     overscroll-behavior-y: contain;
