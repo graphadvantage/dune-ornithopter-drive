@@ -42,12 +42,14 @@ On desktop, controls appear in a right sidebar. On smaller portrait screens, the
 | Thrust limit | 0–1600 g | 450 g | Caps the estimated incremental directional force and reduces stroke amplitude when that estimate exceeds the limit. Zero suppresses the driven stroke. |
 | CAD view | Assembly, Cutaway, Top gimbal | Assembly | Changes the camera preset; Cutaway makes selected assembly and wing materials translucent. |
 | Show airflow | On / off | On | Shows or hides the transparent airflow surface and its velocity legend. |
-| Play / Pause | Viewport button | Playing* | Starts or pauses the animated wing cycle. |
+| Play / Pause | Viewport button | Autoplay on | Starts or pauses the animated wing cycle. |
+| Fullscreen | Button to the right of Play / Pause | Off | Expands only the simulation viewport; the icon changes to collapse it back to normal. |
 
 Both directional sliders have a center detent and a **Hover** button that returns that input to zero. Full hover requires both inputs to be zero. Feather pitch is automatic and has no separate slider.
 
-*Playback starts paused when the browser reports a preference for reduced motion.*
+Playback starts automatically. Play / Pause remains available in both normal and fullscreen views.
 
+- **Fullscreen:** use the standard expand/collapse icons beside Play / Pause. The control panel stays outside fullscreen. Where native fullscreen is unavailable, the viewport fills the browser window instead; use the collapse button or Escape to return.
 - **Orbit:** left-drag with a mouse or drag with one finger.
 - **Zoom:** scroll with a mouse or trackpad, or pinch with two fingers.
 - **Centering:** the camera automatically centers and frames the assembly, wing, and wingtip trace. The airflow surface is excluded from both centering and automatic zoom, so it may extend beyond the viewport. Zoom out manually to inspect more of the wake.
