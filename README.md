@@ -70,7 +70,9 @@ The closed figure-8 trace is colored by estimated stroke contribution:
 
 During directional flight, the reference is the reaction-force arrow. During hover, the reference is supporting lift, so the trace still shows green power strokes and yellow recovery strokes even though net directional thrust is zero. Opposing lift contributions can still appear red.
 
-The classification includes the local aeroelastic bend, sweep slope, and twist at a representative span station. Colors are recalculated when flight settings change, rather than assigned to fixed halves of the cycle.
+The classification includes the local aeroelastic bend, sweep slope, and twist at a representative span station (72% of wing span). Automatic feathering uses that same section and local airflow: recovery targets zero AoA, with the spar leading and the wing trailing. Reverse flight mirrors the sweep and turns the blade around. Near stroke reversals, nearly spanwise flow can make the target AoA unattainable by pitch alone; the blade keeps its leading edge upstream.
+
+Colors are recalculated when flight settings change, rather than assigned to fixed halves of the cycle. Both lobes can contain useful power portions; their colors reflect estimated force rather than an assumption that one entire lobe is power and the other recovery.
 
 The wingtip marker matches the trace color at its current phase, including the interpolated color transitions. The trace stays approximately 2.25 CSS pixels wide on desktop and 3 pixels on phones. The marker has an enlarged base size and a minimum screen size to remain visible when zoomed out.
 
@@ -108,6 +110,7 @@ The design aims to produce flap, sweep, and feathering motion at a spherical win
 
 - **Three friction-roller pods** surround the sphere at 120° intervals with angled wheel axes. The sphere carries the wing spar directly.
 - **Figure-8 motion** combines a flapping component with a sweep component at twice its frequency. Automatic pitch varies between powered and feathered portions of the stroke, including reverse-flow and descent behavior.
+- **Adaptive sweep** selects amplitude and timing from 15 bounded candidates when flight settings change. A full-cycle search favors useful reaction per estimated actuator work, penalizes braking, and retains at least 85% of the strongest candidate's directional output. Work includes a small profile-loss estimate and gives no credit for regenerative recovery. Results are cached, and reverse uses the mirrored forward solution. This is a discrete search within the heuristic model, not a validated aerodynamic optimum.
 - **Spring-backed voice-coil carriages** illustrate normal-force control and roller lift-off. The hardware concept uses spring preload for baseline grip and added coil force for higher loads.
 - **A semi-rigid wing** bends, sweeps, and twists along its span using prescribed aeroelastic shapes. Length, frequency, and flight settings affect these deflections.
 
@@ -125,15 +128,17 @@ dune-ornithopter-drive/
 ├── README.md                       # Current usage and model documentation
 ├── context.md                      # Earlier design-session transcript
 └── tests/
-    └── force-direction.test.mjs     # Direction, hover, limiting, and magnitude checks
+    ├── force-direction.test.mjs     # Direction, hover, limiting, and magnitude checks
+    ├── stroke-aerodynamics.test.mjs # Feathering, mirrored forces, sweep efficiency
+    └── kinematics-harness.mjs       # Offline model loader and rotation checks
 ```
 
 [context.md](context.md) records the earlier design discussion, including superseded choices. The current app and this README describe the implemented behavior.
 
-With Node.js installed, run the force-direction regression checks from the repository directory:
+With Node.js installed, run the model regression checks from the repository directory:
 
 ```sh
-node --test tests/force-direction.test.mjs
+node --test tests/*.test.mjs
 ```
 
-These checks exercise the app's force calculation across 600 combinations of flight inputs, frequency, wing length, and force limit, plus baseline magnitude checks. They do not validate the aerodynamic or structural model.
+These checks exercise force direction and limits, 63,000 stroke samples across flight settings, spar-leading recovery, forward/reverse symmetry, trace colors, and sweep efficiency against the original sweep. They run without a browser or CDN dependency. They do not validate the aerodynamic or structural model.
