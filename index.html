@@ -3016,10 +3016,9 @@ const computeWingAreaSquareMeters = lengthMeters => wingPlanform.chordMeters * l
 // projected mesh area. This is a comparative baseline, not a measured calibration.
 const forceReferenceWingAreaSquareMeters = 0.18968354189509154;
 const formatThrustKg = grams => `${(grams / 1000).toFixed(1)} kg`;
-const formatFlightSpeed = (speed, positive, negative) => {
+const formatFlightSpeed = speed => {
   const rounded = Number(speed.toFixed(1));
-  return rounded === 0 ? "0.0 m/s (Hover)"
-    : `${rounded > 0 ? "+" : ""}${rounded.toFixed(1)} m/s (${rounded > 0 ? positive : negative})`;
+  return `${rounded > 0 ? "+" : ""}${rounded.toFixed(1)} m/s`;
 };
 const wingStowPose = Object.freeze({ pitch: -105 * Math.PI / 180, sweep: -85 * Math.PI / 180 });
 const createWingStowPlan = (from, to, stowing) => {
@@ -5802,7 +5801,7 @@ self.onmessage = ({data}) => {
                 minWidth: "var(--gc-slider-value-width, 12ch)"
               },
               className: "gc-slider-value self-start h-9 flex items-center justify-end text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap",
-              children: formatFlightSpeed(forwardVel, "Fwd", "Rev")
+              children: formatFlightSpeed(forwardVel)
             }
           )
         ] })
@@ -5855,7 +5854,7 @@ self.onmessage = ({data}) => {
                 minWidth: "var(--gc-slider-value-width, 12ch)"
               },
               className: "gc-slider-value self-start h-9 flex items-center justify-end text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap",
-              children: formatFlightSpeed(climbVel, "Climb", "Desc")
+              children: formatFlightSpeed(climbVel)
             }
           )
         ] })
@@ -5895,9 +5894,16 @@ self.onmessage = ({data}) => {
       /* @__PURE__ */ jsx(
         Slider,
         {
-          label: /* @__PURE__ */ jsxs("span", { className: "inline-flex items-center gap-1", children: [
+          label: /* @__PURE__ */ jsxs("span", { className: "wing-tip-speed-help inline-flex items-center gap-1", children: [
             "Wing tip speed limit",
-            /* @__PURE__ */ jsx("span", { className: "material-icons !text-sm", role: "img", tabIndex: 0, title: "speeds > 340 m/s are supersonic", "aria-label": "speeds > 340 m/s are supersonic", children: "info_outline" })
+            /* @__PURE__ */ jsx("button", {
+              type: "button", className: "material-icons !text-sm cursor-help",
+              "aria-label": "Wing tip speed limit information", "aria-describedby": "wing-tip-speed-help-text",
+              onClick: event => event.currentTarget.focus(),
+              onKeyDown: event => { if (event.key === "Escape") event.currentTarget.blur(); },
+              children: "info_outline"
+            }),
+            /* @__PURE__ */ jsx("span", { id: "wing-tip-speed-help-text", role: "tooltip", className: "wing-tip-speed-tooltip", children: "speeds > 340 m/s are supersonic" })
           ] }),
           "aria-label": "Wing tip speed limit",
           disabled: isWingStowed || isWingTransitioning,
@@ -8581,6 +8587,34 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 .ornithopter-controls > * {
   min-width: 0;
+}
+.ornithopter-controls .gc-slider-label:has(.wing-tip-speed-help) {
+  overflow: visible;
+}
+.wing-tip-speed-help {
+  position: relative;
+}
+.wing-tip-speed-tooltip {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 0.5rem);
+  left: 0;
+  z-index: 50;
+  width: max-content;
+  max-width: min(16rem, calc(100vw - 2rem));
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--popover, #fff);
+  color: var(--popover-foreground, #1e293b);
+  box-shadow: 0 2px 8px #0003;
+  font: 500 12px/1.4 system-ui, sans-serif;
+  white-space: normal;
+  pointer-events: none;
+}
+.wing-tip-speed-help > button:hover + .wing-tip-speed-tooltip,
+.wing-tip-speed-help:focus-within .wing-tip-speed-tooltip {
+  display: block;
 }
 .ornithopter-repository {
   grid-column: 1 / -1;

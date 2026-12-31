@@ -22,10 +22,11 @@ test('pilot controls are unitless power inputs and their existing value slots sh
   const app=setup();let forward=app.control('Slider','Forward / Reverse');
   assert.equal(forward.min,-1);assert.equal(forward.max,1);forward.onValueChange([.75]);app.render();
   assert.equal(app.control('Slider','Forward / Reverse').value[0],.75);
-  assert.ok(app.nodes().some(n=>n.props?.children==='0.0 m/s (Hover)'));
+  assert.ok(app.nodes().some(n=>n.props?.children==='0.0 m/s'));
   app.setFlight({frequencyHz:12,forwardSpeedMps:17.34,climbSpeedMps:-2.16,peakTipSpeedMps:120});
-  assert.ok(app.nodes().some(n=>n.props?.children==='+17.3 m/s (Fwd)'));
-  assert.ok(app.nodes().some(n=>n.props?.children==='-2.2 m/s (Desc)'));
+  assert.ok(app.nodes().some(n=>n.props?.children==='+17.3 m/s'));
+  assert.ok(app.nodes().some(n=>n.props?.children==='-2.2 m/s'));
+  assert.ok(!app.nodes().some(n=>typeof n.props?.children==='string'&&/\((Fwd|Rev|Hover|Climb|Desc)\)/.test(n.props.children)));
   assert.equal(app.control('Slider','Forward / Reverse').value[0],.75);
   for(const text of ['-50.0 m/s','+50.0 m/s','-10.0 m/s','+10.0 m/s'])assert.ok(!app.nodes().some(n=>n.props?.children===text));
 });
@@ -43,7 +44,12 @@ test('the tip limit replaces thrust limit, carries the tooltip, and kg labels us
   const app=setup(),cap=app.control('Slider','Wing tip speed limit');
   assert.equal(cap.min,0);assert.equal(cap.max,340);assert.equal(cap.value[0],340);
   assert.equal(app.control('Slider','Thrust limit'),undefined);
-  assert.ok(app.nodes().some(n=>n.props?.title==='speeds > 340 m/s are supersonic'));
+  const tooltip=app.nodes().find(n=>n.props?.role==='tooltip');
+  assert.equal(tooltip.props.children,'speeds > 340 m/s are supersonic');
+  const help=app.control('button','Wing tip speed limit information');
+  assert.equal(help['aria-describedby'],tooltip.props.id);
+  let focused=false;help.onClick({currentTarget:{focus(){focused=true;}}});
+  assert.equal(focused,true,'Tapping the help button opens the focus tooltip on touch devices');
   assert.ok(app.nodes().filter(n=>Array.isArray(n.props?.children)).some(n=>n.props.children.includes('0.0 kg')));
 });
 test('stow retains length, provides a separated toggle, and disables flight controls',()=>{
