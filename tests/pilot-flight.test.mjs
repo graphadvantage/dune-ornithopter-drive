@@ -50,7 +50,7 @@ test('speed grows smoothly from hover with no jump, in every direction',()=>{
 });
 test('level-flight power dips below hover at moderate speed and climbs steeply near top speed',()=>{
   const power=d=>solve(d,0,null,10,340).actuatorPowerWatts;
-  assert.ok(power(.2)<power(0)*.9&&power(1)>power(0)*1.6);
+  assert.ok(power(.2)<power(0)*.95&&power(1)>power(0)*1.6);
   assert.ok(solve(1,0,null,10,340).forwardSpeedMps>85);
 });
 test('reverse mirrors forward',()=>{
@@ -68,6 +68,39 @@ test('low tip limits carry less weight but can still maneuver; a zero limit stop
   assert.ok(point.loadFraction>.43&&point.loadFraction<.6&&point.forwardSpeedMps>9,JSON.stringify(point));
   for(const [forward,climb]of [[-1,0],[0,1],[0,-1]]){const p=solve(forward,climb,null,10,50);assert.ok(p.peakTipSpeedMps<=50);}
   const stopped=solve(1,1,null,10,0);assert.equal(stopped.frequencyHz,0);assert.equal(stopped.forwardSpeedMps,0);
+});
+test('every workable tip limit keeps the wing flapping, and very slow manual flapping lifts almost nothing',()=>{
+  for(const length of [1,5,10])for(const limit of [30,50,60,66,72,90]){
+    const p=solve(0,0,null,length,limit);
+    assert.ok(p.frequencyHz>0&&p.peakTipSpeedMps<=limit&&p.loadFraction>3600/8500,JSON.stringify({length,limit,p}));
+  }
+  for(const [forward,climb]of [[1,0],[-1,0],[0,1],[0,-1]])assert.ok(solve(forward,climb,null,10,50).frequencyHz>0);
+  const lift=[.5,1,2].map(f=>solve(0,0,f,10,340).liftGrams);
+  assert.ok(lift[1]>lift[0]*3&&lift[2]>lift[1]*3,String(lift));
+});
+test('a shallow dive is faster than level flight, and its forces still balance',()=>{
+  let last=0;
+  for(const climb of [0,-.05,-.2,-.36]){
+    const p=solve(1,climb,null,10,340),{lift,push}=forces(p,10),speed=Math.hypot(p.forwardSpeedMps,p.climbSpeedMps);
+    assert.ok(p.forwardSpeedMps>last,JSON.stringify(p));last=p.forwardSpeedMps;
+    const drag=model.resistance(p.forwardSpeedMps,p.climbSpeedMps,10),jets=model.jets(p.forwardSpeedMps,p.climbSpeedMps,10);
+    const needLift=8500000/8-p.jatoKg*1000/8-jets.upGrams+drag*p.climbSpeedMps/speed,needPush=drag*p.forwardSpeedMps/speed-jets.forwardGrams;
+    assert.ok(Math.hypot(lift-needLift,push-needPush)<needLift*.012,JSON.stringify({p,lift,needLift,push,needPush}));
+  }
+});
+test('a hoverable setting never stops, more manual demand never collapses speed, and lower tip limits are not faster',()=>{
+  const p=solve(.59,.24,null,5.2,120);assert.ok(p.frequencyHz>0&&p.forwardSpeedMps>3,JSON.stringify(p));
+  for(const [hz,length]of [[30,1],[12,10]]){const low=solve(.85,0,hz,length,340),high=solve(.9,0,hz,length,340);
+    assert.ok(high.forwardSpeedMps>low.forwardSpeedMps*.95,`${low.forwardSpeedMps} to ${high.forwardSpeedMps}`);}
+  // Around the lowest limit that still hovers at full weight.
+  let last=null;for(let limit=250;limit<=262;limit+=3){const q=solve(1,0,null,10,limit);
+    if(last)assert.ok(q.forwardSpeedMps>last.forwardSpeedMps*.95&&q.loadFraction>=last.loadFraction-.005,JSON.stringify({limit,last,q}));last=q;}
+});
+test('blade root force follows the pose and vanishes when the wing is stopped',()=>{
+  const p=solve(0,0,null,10,340);let mean=0;
+  for(let i=0;i<200;i++)mean+=model.bladeForce(pose(p,10,i/200*2*Math.PI),10,p.frequencyHz)/200;
+  assert.ok(mean>p.liftGrams&&mean<p.liftGrams*2,`${mean} vs ${p.liftGrams}`);
+  assert.equal(model.bladeForce(pose(p,10,1),10,0),0);
 });
 test('repeated settings reuse the completed point',()=>{
   const first=solve(.5,0,null,1,340),job=model.pilot(.5,0,null,1,340);

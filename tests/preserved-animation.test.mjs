@@ -10,6 +10,10 @@ function block(source, start, end) {
   assert.ok(a >= 0 && b > a, `Missing protected block: ${start}`);
   return source.slice(a, b);
 }
+// Approved single-line change: the downstroke now stays powered in descent, so
+// the drawn airflow no longer reverses there.
+const approved = source => source.replace("* ampScale * (vz < 0 ? -1 : 1);",
+  "* ampScale; // The downstroke is powered in descent too.");
 // The gait formulas and trace reference changed with approval to carry the
 // vehicle's weight. Everything around them must still match 669ac11 exactly.
 // A third marker is the block's end in 669ac11 where its neighbor was replaced.
@@ -27,7 +31,7 @@ for (const [name, start, end, oldEnd = end] of [
   ['carriage actuation, spring animation, housing indicators and wheel spin', '      let activeIndex = 0;\n      let maxDriveTraction = -1;', '      updateFramingBounds();']
 ]) {
   test(`preserves baseline ${name} byte for byte`, () => {
-    assert.equal(block(current, start, end), block(baseline, start, oldEnd));
+    assert.equal(block(current, start, end), approved(block(baseline, start, oldEnd)));
   });
 }
 test('preserves baseline visual frequency and continuous phase increment', () => {

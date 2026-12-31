@@ -20,9 +20,7 @@ test('sweep shrinks as flap frequency rises while the wing still carries the veh
       const p=finish(model.pilot(demand,0,frequency,10,340));
       const s=shape(p.forwardSpeedMps,0,frequency,10,p.patternScale);
       assert.equal(p.loadFraction,1);
-      // Manual frequency bypasses the limit: above 20 Hz a heavily loaded
-      // hovering wing flexes enough to go supersonic, and the app shows it.
-      if(demand||frequency<=20)assert.ok(p.peakTipSpeedMps<=345,JSON.stringify(p));
+      assert.ok(p.peakTipSpeedMps<=345,JSON.stringify(p));
       assert.ok(s.travel<previous*.9,`${frequency} Hz: ${s.travel} vs ${previous}`);previous=s.travel;}
   }
 });

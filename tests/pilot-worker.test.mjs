@@ -53,6 +53,12 @@ test('worker failure falls back to the same cancelable solver',()=>{
   assert.equal(app.points.length,1);assert.equal(app.points[0].loadFraction,1);app.runner.dispose();
 });
 
+test('forward, climb and descent limits are all prepared in the background',()=>{
+  const app=setup(true,true),sent=[],post=app.worker.self.postMessage;
+  app.worker.self.postMessage=data=>{sent.push(JSON.stringify(data));post(data);};
+  app.runner.request([0,0,null,1,340]);app.drain();app.runner.dispose();
+  for(const direction of ['[1,0,1,340]','[0,1,1,340]','[0,-1,1,340]'])assert.ok(sent.some(text=>text.includes(direction)),direction);
+});
 test('background limit warming never publishes flight points and a new input interrupts it',()=>{
   const app=setup(true,true);app.runner.request([0,0,null,1,340]);
   let count=0;while(!app.points.length){assert.ok(++count<10000);app.runOne();}

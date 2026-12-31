@@ -63,7 +63,7 @@ export const model = vm.runInContext(`${geometrySource}\n${html.slice(start, end
   elasticSystem: createAeroelasticSystem, elasticStepper: createAeroelasticStepper,
   elasticCycle: getAeroelasticCycle, sampleElastic: sampleAeroelasticCycle,
   airflow: updateAirflowMesh, tipAirspeed: computeWingTipAirspeed,
-  pilot: solvePilotControls, pilotCycle: samplePilotCycle, pilotPeak: samplePilotPeak, trim: trimPilotGait,
+  pilot: solvePilotControls, pilotCycle: samplePilotCycle, pilotPeak: samplePilotPeak, resize: resizePilotFlight, bladeForce: computeBladeForceGrams, trim: trimPilotGait,
   resistance: computePilotResistance, topSpeed: getPilotTopSpeed, loadFraction: getPilotLoadFraction,
   exportCache: exportPilotCache, restoreCache: restorePilotCache,
   wingMass: computeWingMassProperties, solutionCount: () => pilotSolutionCache.size, pilotMath: createPilotMath
