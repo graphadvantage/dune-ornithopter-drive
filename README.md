@@ -35,19 +35,32 @@ On desktop, controls appear in a right sidebar. On smaller portrait screens, the
 
 | Control | Range or options | Default | Behavior |
 | --- | --- | --- | --- |
-| Forward / Reverse | −50 to +50 m/s | 0 m/s | Negative values select reverse; positive values select forward. Changes the stroke plane, sweep, feathering, and directional force. |
-| Climb / Descend | −10 to +10 m/s | 0 m/s | Negative values select descent; positive values select climb. Descent reverses the power-stroke phase and feathering direction. |
-| Flap frequency | 2–30 Hz | 8 Hz | Changes the modeled frequency used in kinematics and load estimates. Playback is slowed for inspection. |
+| Forward / Reverse | −1 to +1 pilot demand | 0 | Directional power input, negative for reverse and positive for forward. The existing value slot displays computed speed over ground in m/s. |
+| Climb / Descend | −1 to +1 pilot demand | 0 | Directional power input, negative for descent and positive for climb. The existing value slot displays computed climb/descent rate in m/s. |
+| Flap frequency | 0–60 Hz | Automatic, 8 Hz hover trim | The slider tracks the computed operating rate. Moving it manually overrides automatic frequency and the tip-speed limit; editing a pilot input, wing length, or tip limit restores automatic control. Playback retains its original slow-motion timing formula. |
 | Wing length | 1–10 m | 1 m | Physical length of one wing, measured from its root attachment to its tip. The main chord stays 0.40 m; the outer 15% tapers to 0.20 m. Longer wings reduce the angular stroke amplitude around hover and change the modeled deflections and loads. |
-| Thrust limit | 0–100,000 g | 450 g | Caps the estimated incremental directional force and reduces stroke amplitude when that estimate exceeds the limit. Zero suppresses the driven stroke. |
+| Wing tip speed limit | 0–340 m/s | 340 m/s | Automatic control selects a frequency that satisfies the full-cycle tip-speed envelope. Zero stops automatic flapping. The information tooltip reads “speeds > 340 m/s are supersonic”. Thrust is an uncapped output. |
 | CAD view | Assembly, Cutaway, Top gimbal | Assembly | Changes the camera preset; Cutaway makes selected assembly and wing materials translucent. |
-| Show airflow | On / off | On | Shows or hides the transparent airflow surface and its velocity legend. |
+| Show airflow | On / off | On | Shows or hides the transparent airflow surface and its velocity legend. Its preference is retained while stowed. |
+| Stow wing / Unstow wing | On / off | Off | Folds to 85° aft with the wing above the spar, retaining wing length. Shares the airflow row with a separating empty column. |
 | Play / Pause | Viewport button | Autoplay on | Starts or pauses the animated wing cycle. |
 | Fullscreen | Button to the right of Play / Pause | Off | Expands only the simulation viewport; the icon changes to collapse it back to normal. |
 
 Both directional sliders have a center detent and a **Hover** button that returns that input to zero. Full hover requires both inputs to be zero. Feather pitch is automatic and has no separate slider.
 
-Playback starts automatically. Play / Pause remains available in both normal and fullscreen views.
+Playback starts automatically. Play / Pause remains available in both normal and fullscreen views and is disabled while stowing or stowed.
+
+Stow and unstow each take three seconds with smooth easing. Stow first feathers the wing upward for one second, then folds the spar along a meridian for two seconds; unstow reverses that sequence before hover motion resumes. There is no new hinge. The original carriage, spring, housing-indicator, and wheel-spin code follows the selected pose without modification. Flight controls are disabled during the fold and while stowed. Unstow centers both pilot inputs and clears the manual frequency override; wing length, tip limit, and airflow preference are retained.
+
+The camera angle, manual pan, and zoom at either toggle click remain unchanged throughout the transition and afterward. Manual camera gestures remain available. An explicit flight-control edit or camera preset can resume normal automatic framing; background solver results do not recenter the held view.
+
+### Pilot controls and computed flight outputs
+
+The sliders supply directional power demand rather than requested speeds. Their normalized direction sets the requested flight direction, and their combined magnitude sets throttle demand. The nominal automatic frequency uses a cubic power curve between the existing 8 Hz hover trim and 60 Hz. A separate controller samples the existing gait's pressure reaction and positive actuator work, includes a small profile-loss estimate, and solves a steady force/power balance for forward speed and climb rate. Resistance uses the legacy empirical curve at a fixed 8 Hz reference, so raising flap frequency does not itself raise resistance.
+
+Automatic mode searches below the requested frequency to satisfy a 1,024-phase full-cycle tip-speed check with a 1% sampling margin. It selects operating inputs for the existing gait; the kinematics, sweep, feathering, aeroelasticity, trace, airflow, and carriage functions are unchanged. If even the existing 2 Hz gait exceeds the requested limit, automatic mode stops. A manual frequency selection bypasses this automatic limit and can show supersonic tip speeds.
+
+The solver runs in a separate module worker. Where workers are unavailable, a cancelable fallback yields between small numerical chunks; the animation loop never runs a flight-solver search. The speed readouts are heuristic, no-wind equilibrium estimates for one wing, not a simulated aircraft trajectory. No aircraft mass, measured drag polar, calibrated motor rating, or gravity/support-lift balance has been added.
 
 - **Fullscreen:** use the standard expand/collapse icons beside Play / Pause. The control panel stays outside fullscreen. Where native fullscreen is unavailable, the viewport fills the browser window instead; use the collapse button or Escape to return.
 - **Orbit:** left-drag with a mouse or drag with one finger.
@@ -91,13 +104,13 @@ This surface is procedurally generated; the app does not solve a fluid-dynamics 
 
 ### Force convention and telemetry
 
-The **Net thrust** readout is the estimated directional increment relative to neutral hover. Hover therefore reads **0 g** and hides the arrow while the wing continues to generate modeled supporting lift and root loads.
+The **Net thrust** readout is the estimated directional increment relative to neutral hover. Hover therefore reads **0.0 kg** and hides the arrow while the wing continues to generate modeled supporting lift and root loads.
 
-The arrow represents the **reaction force imparted to the air**, opposite the configured flight velocity. The equal and opposite force acts on the wing. Forward flight maps to world −Z and climb to world +Y; the arrow uses the opposite vector, including for diagonal flight.
+The arrow represents the **reaction force imparted to the air**, opposite the computed flight velocity. The equal and opposite force acts on the wing. Forward flight maps to world −Z and climb to world +Y; the arrow uses the opposite vector, including for diagonal flight.
 
-The viewport shows **Wing tip speed** above **Wing root load** at the lower left; the relative-airflow legend remains at the lower right. Both values use bold black text. Wing tip speed turns bold red strictly above **340 m/s**. It is the instantaneous air-relative speed of the wingtip marker, including configured forward/climb velocity and elastic motion, expressed at the physical flap frequency. Pausing freezes inspection of that operating phase; the slow visualization playback does not reduce the reported physical speed. This indicator does not limit frequency or sweep.
+The viewport shows **Wing tip speed** above **Wing root load** at the lower left; the relative-airflow legend remains at the lower right. Both values use bold black text. Wing tip speed turns bold red strictly above **340 m/s**. It is the instantaneous air-relative speed of the wingtip marker, including configured forward/climb velocity and elastic motion, expressed at the physical flap frequency. Pausing freezes inspection of that operating phase; the slow visualization playback does not reduce the reported physical speed. The separate automatic tip-speed control checks the peak over the entire cycle; manual frequency override bypasses that limit.
 
-The viewport and telemetry panel also show instantaneous **Wing root load**, **Stroke angle**, **Feather pitch**, and an **Indexed roller** indicator. The roller indicator identifies the pod with the greatest modeled drive authority. Force labels use estimated gram-force equivalents, displayed as `g`, rather than acceleration multiples of gravity.
+The viewport and telemetry panel also show instantaneous **Wing root load**, **Stroke angle**, **Feather pitch**, and an **Indexed roller** indicator. The roller indicator identifies the pod with the greatest modeled drive authority. Force labels use estimated kilogram-force equivalents, displayed as `kg` with one decimal place. Internal calculations remain in grams; this formatting does not change force or load calculations.
 
 ### Sphere orientation rings
 
@@ -118,7 +131,7 @@ The design aims to produce flap, sweep, and feathering motion at a spherical win
 - **Three friction-roller pods** surround the sphere at 120° intervals with angled wheel axes. The sphere carries the wing spar directly.
 - **Figure-8 motion** combines a flapping component with a sweep component at twice its frequency. Automatic pitch varies between powered and feathered portions of the stroke, including reverse-flow and descent behavior.
 - **Consistent sweep geometry** keeps the same 2:1 Lissajous phase relationship across frequencies and wing lengths. Sweep size blends smoothly between three amplitude samples, favoring improved useful reaction per estimated actuator work while rejecting weak output. It does not select competing left/right timing patterns. Results are cached, and reverse uses the mirrored forward solution. Work includes a small profile-loss estimate and gives no credit for regenerative recovery; this tuning remains heuristic.
-- **Power/recovery timing** changes traversal speed along that same spatial curve: the powered half takes about 57% of a cycle and unloaded recovery about 43%. The full-cycle frequency stays at the selected setting. The phase mapping is smooth, and velocity estimates include its changing rate. Descent reverses which half receives the longer power dwell.
+- **Power/recovery timing** changes traversal speed along that same spatial curve: the powered half takes about 57% of a cycle and unloaded recovery about 43%. The full-cycle frequency stays at the computed operating frequency or the manual override. The phase mapping is smooth, and velocity estimates include its changing rate. Descent reverses which half receives the longer power dwell.
 - **Spring-backed voice-coil carriages** illustrate normal-force control and roller lift-off. The hardware concept uses spring preload for baseline grip and added coil force for higher loads.
 - **A relatively stiff carbon-fiber concept wing** has a coupled bending/twist response and a smaller in-plane bending mode. Deflections come from a mass–stiffness–damping model driven by nominal aerodynamic pressure, spar acceleration, and feathering acceleration. Bending induces passive twist; inertia and prior loading still matter during feathered recovery. The underlying Lissajous spar motion stays prescribed.
 
@@ -143,9 +156,9 @@ The blade-like wing has a 0.40 m main chord, a short root transition, and a line
 
 The projected area is approximately 0.366 m² at 1 m length and 3.83 m² at 10 m length. The directional-thrust estimate now scales with this actual planform area, including both transitions, instead of length alone. The legacy empirical coefficients use the previous 1 m tapered-wing area (approximately 0.18968 m²) as a normalization baseline, so widening the blade increases the estimate. This baseline is not a measured aerodynamic calibration. Flight-speed and frequency coefficients remain empirical; the calculation does not integrate airfoil lift/drag or validate achievable flight thrust.
 
-At 50 m/s forward, 10 m/s climb, 30 Hz, and 10 m wing length, the area-scaled empirical estimate is approximately 188,010 g before limiting; a 100,000 g setting caps the displayed directional thrust at 100,000 g and reduces the sweep amplitude. Removing that limit allows full sweep, with roughly 2,000 m/s peak tip airspeed. The app does not model compressibility, dynamic stall, or structural failure, so its thrust estimate at that operating point is outside a physically credible predictive range. Selecting a length does not establish that the full frequency/amplitude range is achievable.
+At 50 m/s forward, 10 m/s climb, 30 Hz, and 10 m wing length, the unchanged area-scaled empirical force formula estimates approximately 188.0 kg. Production calculations run without the former thrust cap. Full sweep at that manually overridden operating point has roughly 2,000 m/s peak tip airspeed. The app does not model compressibility, dynamic stall, or structural failure, so that estimate is outside a physically credible predictive range. Automatic tip-speed limiting restricts the operating frequency; manual override remains available for inspection.
 
-The force and load calculations are heuristic. In particular, **Thrust limit caps the directional-force estimate, not the instantaneous wing-root load**. The displayed root load can exceed that setting; the app does not calculate a real breaking load or enforce a structural failure envelope. Deflections, force magnitudes, and trace classifications are not calibrated against a physical prototype.
+The force and load calculations remain heuristic. Thrust is an output, and root load is calculated independently from the existing inertial and aerodynamic terms. Neither readout is a structural breaking-load prediction. Deflections, force magnitudes, and trace classifications are not calibrated against a physical prototype.
 
 ## Project files and checks
 
@@ -158,7 +171,12 @@ dune-ornithopter-drive/
     ├── airflow-mesh.test.mjs        # Bounded geometry, stable sampling, smooth tips
     ├── aeroelastic-dynamics.test.mjs # Coupling, stiffness, damping, history, bounds
     ├── camera-navigation.test.mjs   # Persistent pan, relative zoom, presets, cleanup
-    ├── force-direction.test.mjs     # Direction, hover, limiting, and magnitude checks
+    ├── force-direction.test.mjs     # Unchanged legacy model checks
+    ├── pilot-controls.test.mjs      # Power inputs, output readouts, override, tooltip, stow UI
+    ├── pilot-flight.test.mjs        # Steady outputs, dense tip-speed checks, manual bypass
+    ├── pilot-worker.test.mjs        # Shared worker/fallback kernel, cancellation, disposal
+    ├── preserved-animation.test.mjs # Byte-for-byte checks against committed motion code
+    ├── stow-motion.test.mjs         # Fixed fold orientation, sequence, easing, kg formatting
     ├── stroke-aerodynamics.test.mjs # Feathering, mirrored forces, sweep efficiency
     ├── wing-tip-speed.test.mjs      # Physical units, flight vector, overspeed values
     ├── wing-planform.test.mjs       # Fixed chord, root transition, 15% tip taper
@@ -174,4 +192,4 @@ With Node.js installed, run the model regression checks from the repository dire
 node --test tests/*.test.mjs
 ```
 
-These checks exercise force direction and limits, 63,000 stroke samples across flight settings, spar-leading recovery, forward/reverse symmetry, trace colors, sweep efficiency against the original sweep, consistent Lissajous geometry across 2–30 Hz and 1–10 m wing length, faster recovery, continuity between adjacent control settings, coupled static equilibrium, energy conservation/dissipation, structural load history, and stiff-wing deformation bounds, the expanded ±50 m/s forward/reverse and ±10 m/s climb/descend envelope, and airflow geometry bounds, repeatable sampling, tip-vortex continuity, and fixed-chord planform dimensions and area, area-dependent thrust scaling, and physical tip-speed telemetry. They run without a browser or CDN dependency. They do not validate the aerodynamic or structural model.
+These checks exercise force direction and limits, 63,000 stroke samples across flight settings, spar-leading recovery, forward/reverse symmetry, trace colors, sweep efficiency against the original sweep, consistent Lissajous geometry across 2–30 Hz and 1–10 m wing length, faster recovery, continuity between adjacent control settings, coupled static equilibrium, energy conservation/dissipation, structural load history, and stiff-wing deformation bounds, the expanded ±50 m/s forward/reverse and ±10 m/s climb/descend envelope, and airflow geometry bounds, repeatable sampling, tip-vortex continuity, and fixed-chord planform dimensions and area, area-dependent thrust scaling, and physical tip-speed telemetry. They also verify the pilot-control adapter, computed speed readouts, automatic/manual frequency behavior, independently sampled tip limits, worker/fallback equivalence, cancellation, stow sequence and camera hold, and unchanged carriage/model/trace/airflow code against commit `669ac11`. They run without a browser or CDN dependency. They do not validate aircraft performance or the aerodynamic/structural model.

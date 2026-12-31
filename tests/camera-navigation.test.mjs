@@ -121,3 +121,21 @@ test("new user input interrupts a preset transition and disposal releases contro
   nav.dispose(); assert.equal(nav.controls.disposed, true);
   assert.ok([...nav.controls.listeners.values()].every(listeners => listeners.size === 0));
 });
+
+test("holding framing preserves pan, distance and view across stow-sized bounds changes", () => {
+  const {nav,camera,center,setFit}=setup();
+  pan(nav,camera,new Vector3(3,-2,1));zoom(nav,camera,1.2);
+  const before=camera.position.clone(),target=nav.controls.target.clone();
+  nav.setAutomaticFraming(false);setFit(100);
+  for(let i=0;i<200;i++)nav.update(new Vector3(50,-30,20),.02);
+  nearVector(camera.position,before);nearVector(nav.controls.target,target);
+  pan(nav,camera,new Vector3(1,0,0));const manual=camera.position.clone();
+  nav.update(new Vector3(-100,0,100),.02);nearVector(camera.position,manual);
+  nav.setPreset('assembly');nav.update(center,.02);
+  assert.ok(camera.position.distanceTo(manual)>.01);
+});
+test("holding the view cancels an unfinished camera preset", () => {
+  const {nav,camera,center}=setup();nav.setPreset('top');
+  nav.setAutomaticFraming(false);const before=camera.position.clone();
+  for(let i=0;i<100;i++)nav.update(center,.02);nearVector(camera.position,before);
+});

@@ -1587,6 +1587,7 @@ const createViewportNavigation = (camera, canvas, trackedCenter, initialFraming,
   let applyingFraming = false;
   let interacting = false;
   let preset = null;
+  let automaticFraming = true;
   const onChange = () => {
     const distance = controls.getDistance();
     // Pan and orbit keep the distance unchanged. Record only actual user
@@ -1603,6 +1604,7 @@ const createViewportNavigation = (camera, canvas, trackedCenter, initialFraming,
   controls.addEventListener("start", onStart);
   controls.addEventListener("end", onEnd);
   const setPreset = mode => {
+    automaticFraming = true;
     applyingFraming = true;
     try {
       // Flush damping before a deliberate reset, so the previous drag cannot
@@ -1623,12 +1625,35 @@ const createViewportNavigation = (camera, canvas, trackedCenter, initialFraming,
       applyingFraming = false;
     }
   };
+  const setAutomaticFraming = enabled => {
+    if (!enabled) {
+      const position = camera.position.clone(), target = controls.target.clone();
+      const damping = controls.enableDamping;
+      applyingFraming = true;
+      try {
+        controls.enableDamping = false;
+        controls.update(); // Consume pending damping without changing the held view.
+        controls.target.copy(target);
+        camera.position.copy(position);
+        controls.update();
+        camera.updateMatrixWorld();
+        previousDistance = controls.getDistance();
+        preset = null;
+      } finally { controls.enableDamping = damping; applyingFraming = false; }
+    }
+    automaticFraming = enabled;
+  };
   const update = (targetCenter, dt) => {
     applyingFraming = true;
     try {
       // OrbitControls handles mouse/touch input and its own damping once per
       // frame. Automatic changes below preserve that resulting orientation.
       controls.update();
+      if (!automaticFraming) {
+        camera.updateMatrixWorld();
+        previousDistance = controls.getDistance();
+        return;
+      }
       spherical.setFromVector3(offset.subVectors(camera.position, controls.target));
       if (!interacting) {
         previousCenter.copy(trackedCenter);
@@ -1681,7 +1706,7 @@ const createViewportNavigation = (camera, canvas, trackedCenter, initialFraming,
     controls.removeEventListener("end", onEnd);
     controls.dispose();
   };
-  return { controls, update, setPreset, dispose };
+  return { controls, update, setPreset, setAutomaticFraming, dispose };
 };
 // End viewport navigation.
 
@@ -2728,7 +2753,7 @@ const Slider = React.forwardRef(
           /* @__PURE__ */ jsx(
             SliderPrimitive.Thumb,
             {
-              "aria-label": label || props["aria-label"] || "Slider",
+              "aria-label": props["aria-label"] || (typeof label === "string" ? label : "Slider"),
               style: { width: "18px", height: "18px" },
               className: "gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0"
             }
@@ -2990,15 +3015,49 @@ const computeWingAreaSquareMeters = lengthMeters => wingPlanform.chordMeters * l
 // Normalize the legacy coefficients using the previous tapered 1 m wing's
 // projected mesh area. This is a comparative baseline, not a measured calibration.
 const forceReferenceWingAreaSquareMeters = 0.18968354189509154;
+const formatThrustKg = grams => `${(grams / 1000).toFixed(1)} kg`;
+const formatFlightSpeed = (speed, positive, negative) => {
+  const rounded = Number(speed.toFixed(1));
+  return rounded === 0 ? "0.0 m/s (Hover)"
+    : `${rounded > 0 ? "+" : ""}${rounded.toFixed(1)} m/s (${rounded > 0 ? positive : negative})`;
+};
+const wingStowPose = Object.freeze({ pitch: -105 * Math.PI / 180, sweep: -85 * Math.PI / 180 });
+const createWingStowPlan = (from, to, stowing) => {
+  const a = new THREE.Vector3(1, 0, 0).applyQuaternion(from).normalize();
+  const b = new THREE.Vector3(1, 0, 0).applyQuaternion(to).normalize();
+  const meridian = new THREE.Quaternion().setFromUnitVectors(a, b);
+  const elbow = stowing ? meridian.clone().invert().multiply(to) : meridian.clone().multiply(from);
+  return { from: from.clone(), to: to.clone(), meridian, elbow, stowing };
+};
+const sampleWingStowPlan = (plan, elapsed, out) => {
+  const smooth = (start, duration) => {
+    const t = Math.max(0, Math.min(1, (elapsed - start) / duration));
+    return t * t * (3 - 2 * t);
+  };
+  const feather = smooth(plan.stowing ? 0 : 2000, 1000);
+  const fold = smooth(plan.stowing ? 1000 : 0, 2000);
+  if (plan.stowing) {
+    if (feather < 1) out.slerpQuaternions(plan.from, plan.elbow, feather);
+    else out.identity().slerp(plan.meridian, fold).multiply(plan.elbow).normalize();
+  } else if (fold < 1) out.identity().slerp(plan.meridian, fold).multiply(plan.from).normalize();
+  else out.slerpQuaternions(plan.elbow, plan.to, feather);
+  if (elapsed >= 3000) out.copy(plan.to);
+  return { feather, fold, done: elapsed >= 3000 };
+};
 function Widget() {
-  const [flapFreq, setFlapFreq] = useState(8);
+  const [flight, setFlight] = useState({ frequencyHz: 8, forwardSpeedMps: 0, climbSpeedMps: 0, peakTipSpeedMps: 0 });
+  const [forwardCommand, setForwardCommand] = useState(0);
+  const [climbCommand, setClimbCommand] = useState(0);
+  const [frequencyOverride, setFrequencyOverride] = useState(null);
+  const [wingTipSpeedLimit, setWingTipSpeedLimit] = useState(340);
   const [wingLengthMeters, setWingLengthMeters] = useState(1);
-  const [thrustLimitGrams, setThrustLimitGrams] = useState(450);
-  const [forwardVel, setForwardVel] = useState(0);
-  const [climbVel, setClimbVel] = useState(0);
+  const flapFreq = flight.frequencyHz, forwardVel = flight.forwardSpeedMps, climbVel = flight.climbSpeedMps;
+  const thrustLimitGrams = Infinity; // Existing model runs uncapped; thrust is an output.
   const [viewMode, setViewMode] = useState("assembly");
   const [showAirflow, setShowAirflow] = useState(true);
   const [isPlaying, setIsPlaying] = useState(true);
+  const [isWingStowed, setIsWingStowed] = useState(false);
+  const [isWingTransitioning, setIsWingTransitioning] = useState(false);
   const [fullscreenMode, setFullscreenMode] = useState("windowed");
   const isFullscreen = fullscreenMode !== "windowed";
   const viewportRef = useRef(null);
@@ -3013,6 +3072,8 @@ function Widget() {
   });
   const canvasRef = useRef(null);
   const isPlayingRef = useRef(isPlaying);
+  const isWingStowedRef = useRef(false);
+  const wingTransitionRef = useRef(false);
   const flapFreqRef = useRef(flapFreq);
   const wingLengthMetersRef = useRef(wingLengthMeters);
   const thrustLimitGramsRef = useRef(thrustLimitGrams);
@@ -3028,8 +3089,29 @@ function Widget() {
     airflowGroup: null,
     wingSpanGroup: null,
     battenMeshes: [],
-    setCameraView: null
+    setCameraView: null,
+    requestPilotFlight: null,
+    cancelPilotFlight: null,
+    holdCamera: null,
+    resumeCameraFraming: null,
+    beginWingTransition: null
   });
+  const toggleWingStow = next => {
+    if (wingTransitionRef.current) return;
+    sceneObjectsRef.current.holdCamera?.();
+    isWingStowedRef.current = next;
+    wingTransitionRef.current = true;
+    setIsWingStowed(next);
+    setIsWingTransitioning(true);
+    isPlayingRef.current = true; // Let the unchanged roller animation follow the fold.
+    setIsPlaying(true);
+    if (next) sceneObjectsRef.current.cancelPilotFlight?.();
+    else {
+      setForwardCommand(0); setClimbCommand(0); setFrequencyOverride(null);
+      setFlight(previous => ({ ...previous, frequencyHz: 8, forwardSpeedMps: 0, climbSpeedMps: 0 }));
+    }
+    sceneObjectsRef.current.beginWingTransition?.(next);
+  };
   useEffect(() => {
     isPlayingRef.current = isPlaying;
   }, [isPlaying]);
@@ -3058,7 +3140,7 @@ function Widget() {
   useEffect(() => {
     showAirflowRef.current = showAirflow;
     if (sceneObjectsRef.current.airflowGroup) {
-      sceneObjectsRef.current.airflowGroup.visible = showAirflow;
+      sceneObjectsRef.current.airflowGroup.visible = showAirflow && !isWingStowedRef.current && !wingTransitionRef.current;
     }
   }, [showAirflow]);
   useEffect(() => {
@@ -3670,7 +3752,7 @@ function Widget() {
       thrustLabelCtx.fillStyle = "rgba(6, 95, 70, 0.88)";
       thrustLabelCtx.textAlign = "center";
       thrustLabelCtx.textBaseline = "middle";
-      thrustLabelCtx.fillText(`${grams} g`, w / 2, h / 2 + 2);
+      thrustLabelCtx.fillText(formatThrustKg(grams), w / 2, h / 2 + 2);
       thrustLabelTex.needsUpdate = true;
     };
     const drivePods = [];
@@ -4346,6 +4428,151 @@ function Widget() {
       flapFreqRef.current,
       thrustLimitGramsRef.current
     );
+    // Pilot adapter: samples the existing model without changing its kinematics.
+    const samplePilotCycle = (forward, climb, frequency, length, peakOnly = false, samples = 64, firstSample = 0, lastSample = samples) => {
+      const reference = new THREE.Vector3(0, -climb, forward);
+      if (reference.lengthSq() === 0) reference.set(0, -1, 0);
+      reference.normalize();
+      const area = computeWingAreaSquareMeters(length);
+      const pressureToGrams = 0.5 * 1.225 * area * 1000 / 9.80665;
+      const pressureToWatts = 0.5 * 1.225 * area;
+      const before = new THREE.Vector3(), after = new THREE.Vector3();
+      const radius = wingSpanRootX + baseWingLength * length, phaseStep = 0.002;
+      let useful = 0, work = 0, peak = 0;
+      for (let i = firstSample; i < lastSample; i++) {
+        const phase = i / samples * 2 * Math.PI;
+        if (!peakOnly) {
+          const kin = computeKinematics(phase, 22, forward, climb, frequency, length, Infinity);
+          const { reaction, airSpeed } = evaluateSectionReaction(kin, length);
+          useful += reaction.dot(reference);
+          const wingSpeed = Math.hypot(kin.wingVelocityX, kin.wingVelocityY, kin.wingVelocityZ);
+          work += Math.max(0, reaction.x * kin.wingVelocityX + reaction.y * kin.wingVelocityY + reaction.z * kin.wingVelocityZ)
+            + 0.015 * airSpeed * wingSpeed * wingSpeed;
+        } else {
+          const a = computeKinematics(phase - phaseStep, 22, forward, climb, frequency, length, Infinity);
+          before.set(radius, a.tipBendY, a.tipSweepZ).applyQuaternion(a.quat);
+          const b = computeKinematics(phase + phaseStep, 22, forward, climb, frequency, length, Infinity);
+          after.set(radius, b.tipBendY, b.tipSweepZ).applyQuaternion(b.quat);
+          peak = Math.max(peak, computeWingTipAirspeed(before, after, frequency, phaseStep, forward, climb));
+        }
+      }
+      return { availableThrustGrams: Math.max(0, useful / samples) * pressureToGrams,
+        actuatorPowerWatts: Math.max(0, work / samples) * pressureToWatts, peakTipSpeedMps: peak };
+    };
+    function* solvePilotControls(forwardInput, climbInput, manualFrequency, length, tipLimit) {
+      const forward = THREE.MathUtils.clamp(Number(forwardInput) || 0, -1, 1);
+      const climb = THREE.MathUtils.clamp(Number(climbInput) || 0, -1, 1);
+      const magnitude = Math.min(1, Math.hypot(forward, climb));
+      const norm = Math.hypot(forward, climb);
+      const dirForward = norm > 0 ? forward / norm : 0, dirClimb = norm > 0 ? climb / norm : 0;
+      const manual = Number.isFinite(manualFrequency);
+      const stopped = { frequencyHz: 0, forwardSpeedMps: 0, climbSpeedMps: 0, peakTipSpeedMps: 0 };
+      if ((!manual && tipLimit <= 0) || (manual && manualFrequency <= 0)) return stopped;
+      // Inputs are power demands, never speed targets. This throttle curve
+      // chooses frequency; the existing gait supplies the resulting air work.
+      const requestedFrequency = manual ? THREE.MathUtils.clamp(manualFrequency, 0, 60)
+        : Math.cbrt(8 ** 3 + (60 ** 3 - 8 ** 3) * magnitude);
+      const solveAtFrequency = function* (frequency) {
+        let speed = 0;
+        if (magnitude > 0) {
+          const reference = samplePilotCycle(dirForward * 1e-6, dirClimb * 1e-6, frequency, length);
+          yield;
+          const powerBudget = reference.actuatorPowerWatts * magnitude;
+          const residual = function* (value) {
+            const vx = dirForward * value, vz = dirClimb * value;
+            const cycle = samplePilotCycle(vx, vz, frequency, length);
+            yield;
+            // The legacy resistance curve is evaluated at its fixed 8 Hz
+            // reference so changing flap frequency does not change resistance.
+            const resistance = computeThrustLimitEnvelope(vx, vz, 8, length, Infinity).effectiveThrustGrams;
+            const powerLimitedForce = powerBudget * 1000 / (9.80665 * Math.max(value, 1e-6));
+            return Math.min(cycle.availableThrustGrams * magnitude, powerLimitedForce) - resistance;
+          };
+          let low = 0, high = 1;
+          while ((yield* residual(high)) > 0 && high < 4096) high *= 2;
+          for (let i = 0; i < 14; i++) {
+            const middle = (low + high) / 2;
+            if ((yield* residual(middle)) > 0) low = middle; else high = middle;
+          }
+          speed = (low + high) / 2;
+        }
+        const vx = dirForward * speed, vz = dirClimb * speed;
+        let peak = 0;
+        for (let first = 0; first < 1024; first += 64) {
+          peak = Math.max(peak, samplePilotCycle(vx, vz, frequency, length, true, 1024, first, first + 64).peakTipSpeedMps);
+          yield;
+        }
+        return { frequencyHz: frequency, forwardSpeedMps: vx, climbSpeedMps: vz, peakTipSpeedMps: peak };
+      };
+      let point = yield* solveAtFrequency(requestedFrequency);
+      if (manual || point.peakTipSpeedMps <= tipLimit * 0.99) return point;
+      const minimum = yield* solveAtFrequency(2);
+      if (minimum.peakTipSpeedMps > tipLimit * 0.99) return stopped;
+      let low = 2, high = requestedFrequency, best = minimum;
+      for (let i = 0; i < 9; i++) {
+        const middle = (low + high) / 2, candidate = yield* solveAtFrequency(middle);
+        if (candidate.peakTipSpeedMps <= tipLimit * 0.99) { low = middle; best = candidate; }
+        else high = middle;
+      }
+      return best;
+    }
+    const createPilotSolverRunner = publish => {
+      const functions = { computeWingAreaSquareMeters, computeThrustLimitEnvelope, computeKinematics,
+        computeWingTipAirspeed, createAeroelasticSystem, createAeroelasticStepper,
+        getAeroelasticCycle, sampleAeroelasticCycle, evaluateSectionReaction, getSweepProfile,
+        samplePilotCycle, solvePilotControls };
+      let worker = null, url = null, timer = null, revision = 0, job = null, live = true, latest = null;
+      const cancelTimer = () => { if (timer !== null) { clearTimeout(timer); timer = null; } };
+      const fallbackStep = () => {
+        timer = null;
+        if (!live || !job) return;
+        const result = job.next();
+        if (result.done) { job = null; publish(result.value); }
+        else timer = setTimeout(fallbackStep, 0);
+      };
+      const fallback = () => { cancelTimer(); job = latest ? solvePilotControls(...latest) : null; if (job) timer = setTimeout(fallbackStep, 0); };
+      if (typeof Worker !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        try {
+          const source = `import * as THREE from 'https://widgetlibs.static.usercontent.goog/three-zJ0emrRB.js';
+const wingPlanform = ${JSON.stringify(wingPlanform)}, forceReferenceWingAreaSquareMeters = ${forceReferenceWingAreaSquareMeters};
+const baseWingLength = ${baseWingLength}, sceneUnitsPerMeter = ${sceneUnitsPerMeter}, wingSpanRootX = ${wingSpanRootX};
+const tempQuat = new THREE.Quaternion(), tempEuler = new THREE.Euler();
+const sweepProfileCache = new Map(), aeroelasticCycleCache = new Map();
+const zeroElasticState = { tipBendY: 0, tipSweepZ: 0, tipTwistRad: 0 };
+${Object.entries(functions).map(([name, fn]) => `const ${name} = ${fn.toString()};`).join("\n")}
+let job = null, revision = 0, timer = null;
+const step = () => {
+  timer = null; if (!job) return;
+  for (let chunk = 0; chunk < 8; chunk++) {
+    const result = job.next();
+    if (result.done) { job = null; self.postMessage({ revision, point: result.value }); return; }
+  }
+  timer = setTimeout(step, 0);
+};
+self.onmessage = ({data}) => {
+  if (timer !== null) clearTimeout(timer);
+  revision = data.revision; job = data.inputs ? solvePilotControls(...data.inputs) : null;
+  if (job) timer = setTimeout(step, 0);
+};`;
+          url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+          worker = new Worker(url, { type: "module" });
+          worker.onmessage = ({ data }) => { if (live && data.revision === revision) publish(data.point); };
+          worker.onerror = event => { event.preventDefault?.(); worker?.terminate(); worker = null; fallback(); };
+        } catch { worker?.terminate(); worker = null; }
+      }
+      return {
+        request(inputs) {
+          latest = inputs; revision++; cancelTimer(); job = null;
+          if (worker) worker.postMessage({ revision, inputs }); else fallback();
+        },
+        cancel() { latest = null; revision++; cancelTimer(); job = null; worker?.postMessage({ revision, inputs: null }); },
+        dispose() { live = false; cancelTimer(); job = null; worker?.terminate(); if (url) URL.revokeObjectURL(url); }
+      };
+    };
+    // End pilot control adapter.
+    const pilotSolver = createPilotSolverRunner(point => { if (!isWingStowedRef.current) setFlight(point); });
+    sceneObjectsRef.current.requestPilotFlight = inputs => pilotSolver.request(inputs);
+    sceneObjectsRef.current.cancelPilotFlight = () => pilotSolver.cancel();
     // Center and frame the assembly, swept wing and trace only. Airflow may
     // extend outside the viewport; the user can zoom out to see more of it.
     modelGroup.updateMatrixWorld(true);
@@ -4363,6 +4590,7 @@ function Widget() {
     let framingMinDepth = Infinity;
     const framingPlaneMax = new Float64Array(4);
     const updateFramingBounds = () => {
+      if (isWingStowedRef.current || wingTransitionRef.current) return;
       const settingsKey = [wingLengthMetersRef.current, flapFreqRef.current,
         forwardVelRef.current, climbVelRef.current, thrustLimitGramsRef.current].join(":");
       if (settingsKey !== framingSettingsKey) {
@@ -4447,6 +4675,8 @@ function Widget() {
     const navigation = createViewportNavigation(
       camera, canvas, dynamicCenter, initialFraming, computeAssemblyFraming);
     sceneObjectsRef.current.setCameraView = navigation.setPreset;
+    sceneObjectsRef.current.holdCamera = () => navigation.setAutomaticFraming(false);
+    sceneObjectsRef.current.resumeCameraFraming = () => navigation.setAutomaticFraming(true);
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const w = entry.contentRect.width;
@@ -4506,6 +4736,48 @@ function Widget() {
       return target;
     };
     let flowScroll = 0;
+    const stowQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(wingStowPose.pitch, wingStowPose.sweep, 0, "ZYX"));
+    const transitionQuaternion = new THREE.Quaternion(), transitionEuler = new THREE.Euler();
+    let stowTransition = null, pendingMotionCompletion = null;
+    let lastMotionElastic = { bend: 0, sweep: 0, twist: 0 };
+    sceneObjectsRef.current.beginWingTransition = stowing => {
+      if (!stowing) simPhase = 0.4;
+      stowTransition = { start: null, stowing, from: ballJointGroup.quaternion.clone(),
+        elastic: { ...lastMotionElastic }, plan: null };
+    };
+    const selectWingMotion = (normal, now) => {
+      if (!stowTransition && !isWingStowedRef.current) {
+        lastMotionElastic = { bend: normal.tipBendY, sweep: normal.tipSweepZ, twist: normal.tipTwistRad };
+        return normal;
+      }
+      let bend = 0, sweep = 0, twist = 0;
+      if (stowTransition) {
+        if (stowTransition.start === null) {
+          stowTransition.start = now;
+          stowTransition.plan = createWingStowPlan(stowTransition.from,
+            stowTransition.stowing ? stowQuaternion : normal.quat, stowTransition.stowing);
+        }
+        // Hover's spar path is independent of frequency; update only its final
+        // feather/elastic trim if the pilot solver finishes during unstow.
+        if (!stowTransition.stowing) stowTransition.plan.to.copy(normal.quat);
+        const stages = sampleWingStowPlan(stowTransition.plan, now - stowTransition.start, transitionQuaternion);
+        if (stowTransition.stowing) {
+          bend = stowTransition.elastic.bend * (1 - stages.feather);
+          sweep = stowTransition.elastic.sweep * (1 - stages.feather);
+          twist = stowTransition.elastic.twist * (1 - stages.feather);
+        } else {
+          bend = normal.tipBendY * stages.feather;
+          sweep = normal.tipSweepZ * stages.feather;
+          twist = normal.tipTwistRad * stages.feather;
+        }
+        if (stages.done) { pendingMotionCompletion = stowTransition.stowing ? "stowed" : "hover"; stowTransition = null; }
+      } else transitionQuaternion.copy(stowQuaternion);
+      transitionEuler.setFromQuaternion(transitionQuaternion, "ZYX");
+      lastMotionElastic = { bend, sweep, twist };
+      return { ...normal, quat: transitionQuaternion, pitchRad: transitionEuler.x,
+        sweepRad: transitionEuler.y, strokeRad: transitionEuler.z,
+        tipBendY: bend, tipSweepZ: sweep, tipTwistRad: twist };
+    };
     const tick = (now) => {
       const dt = Math.min((now - lastTime) / 1e3, 0.1);
       lastTime = now;
@@ -4527,11 +4799,11 @@ function Widget() {
       }
       const realFreq = flapFreqRef.current;
       const visualHz = 0.45 + (realFreq - 2) / 28 * 1.8;
-      if (isPlayingRef.current) {
+      if (isPlayingRef.current && realFreq > 0 && !isWingStowedRef.current && !wingTransitionRef.current) {
         simPhase = (simPhase + dt * visualHz * Math.PI * 2) % (Math.PI * 2);
         flowScroll += dt * (1.4 + visualHz * 1.65);
       }
-      const kinematics = computeKinematics(
+      const kinematics = selectWingMotion(computeKinematics(
         simPhase,
         featherPitchRef.current,
         forwardVelRef.current,
@@ -4539,7 +4811,7 @@ function Widget() {
         realFreq,
         wingLengthMetersRef.current,
         thrustLimitGramsRef.current
-      );
+      ), now);
       const { strokePhase, strokeRad, sweepRad, pitchRad, quat,
         tipBendY, tipSweepZ, tipTwistRad, powerBlend } = kinematics;
       ballJointGroup.quaternion.copy(quat);
@@ -4650,6 +4922,11 @@ function Widget() {
         thrustLabelSprite.position.set(0, arrowLen + 0.48, 0);
         updateThrustLabel(roundedThrustGrams);
       }
+      const motionSuppressed = isWingStowedRef.current || wingTransitionRef.current;
+      figure8Line.visible = !motionSuppressed;
+      tipBead.visible = !motionSuppressed;
+      airflowGroup.visible = showAirflowRef.current && !motionSuppressed;
+      if (motionSuppressed) thrustArrowGroup.visible = false;
       let activeIndex = 0;
       let maxDriveTraction = -1;
       drivePods.forEach((pod, idx) => {
@@ -4771,10 +5048,18 @@ function Widget() {
           strokeDeg: THREE.MathUtils.radToDeg(strokeRad),
           pitchDeg: THREE.MathUtils.radToDeg(pitchRad),
           engagedIndex: activeIndex,
-          thrustGrams: vx === 0 && vz === 0 ? 0 : roundedThrustGrams,
-          wingRootLoadGrams,
-          wingTipSpeedMps
+          thrustGrams: motionSuppressed || vx === 0 && vz === 0 ? 0 : roundedThrustGrams,
+          wingRootLoadGrams: motionSuppressed ? 0 : wingRootLoadGrams,
+          wingTipSpeedMps: motionSuppressed ? 0 : wingTipSpeedMps
         });
+      }
+      if (pendingMotionCompletion) {
+        const stowed = pendingMotionCompletion === "stowed";
+        pendingMotionCompletion = null;
+        wingTransitionRef.current = false;
+        setIsWingTransitioning(false);
+        isPlayingRef.current = !stowed;
+        setIsPlaying(!stowed);
       }
       frameId = requestAnimationFrame(tick);
     };
@@ -4783,6 +5068,12 @@ function Widget() {
       cancelAnimationFrame(frameId);
       resizeObserver.disconnect();
       navigation.dispose();
+      pilotSolver.dispose();
+      sceneObjectsRef.current.requestPilotFlight = null;
+      sceneObjectsRef.current.cancelPilotFlight = null;
+      sceneObjectsRef.current.holdCamera = null;
+      sceneObjectsRef.current.resumeCameraFraming = null;
+      sceneObjectsRef.current.beginWingTransition = null;
       sceneObjectsRef.current.setCameraView = null;
       thrustLabelTex.dispose();
       thrustLabelMat.dispose();
@@ -4797,6 +5088,10 @@ function Widget() {
       renderer.dispose();
     };
   }, []);
+  useEffect(() => {
+    if (isWingStowed) sceneObjectsRef.current.cancelPilotFlight?.();
+    else sceneObjectsRef.current.requestPilotFlight?.([forwardCommand, climbCommand, frequencyOverride, wingLengthMeters, wingTipSpeedLimit]);
+  }, [forwardCommand, climbCommand, frequencyOverride, wingLengthMeters, wingTipSpeedLimit, isWingStowed]);
   const podNames = ["Drive A", "Drive B", "Pitch C"];
   return /* @__PURE__ */ jsxs("div", { className: "ornithopter-app w-full bg-card text-foreground flex flex-col select-none overflow-hidden font-sans", children: [
     /* @__PURE__ */ jsxs("div", { ref: viewportRef, className: `ornithopter-viewport relative w-full aspect-video border-b border-border overflow-hidden${fullscreenMode === "expanded" ? " is-expanded" : ""}`, children: [
@@ -4832,6 +5127,7 @@ function Widget() {
           size: "icon",
           "aria-label": isPlaying ? "Pause animation" : "Play animation",
           title: isPlaying ? "Pause animation" : "Play animation",
+          disabled: isWingStowed || isWingTransitioning,
           onClick: () => setIsPlaying((playing) => !playing),
           className: "shadow-none bg-muted/90 hover:bg-secondary-hover text-foreground pointer-events-auto",
           children: /* @__PURE__ */ jsx("span", { className: "material-icons !text-base", "aria-hidden": true, children: isPlaying ? "pause" : "play_arrow" })
@@ -4850,8 +5146,7 @@ function Widget() {
       /* @__PURE__ */ jsxs("div", { className: "viewport-metric viewport-root-load", children: [
         /* @__PURE__ */ jsx("span", { className: "text-xs font-medium leading-tight", children: "Wing root load:" }),
         /* @__PURE__ */ jsxs("span", { className: "viewport-metric-value text-xs leading-tight", children: [
-          telemetry.wingRootLoadGrams,
-          " g"
+          formatThrustKg(telemetry.wingRootLoadGrams)
         ] })
       ] }),
       /* @__PURE__ */ jsxs("div", {
@@ -4902,8 +5197,7 @@ function Widget() {
       /* @__PURE__ */ jsxs("div", { className: "flex flex-col items-center gap-0.5 min-w-0 flex-1", children: [
         /* @__PURE__ */ jsx("span", { className: "text-xs text-muted-foreground font-medium leading-tight text-center w-full", children: "Net thrust" }),
         /* @__PURE__ */ jsxs("span", { className: "text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full", children: [
-          telemetry.thrustGrams,
-          " g"
+          formatThrustKg(telemetry.thrustGrams)
         ] })
       ] })
     ] }),
@@ -4911,21 +5205,23 @@ function Widget() {
       /* @__PURE__ */ jsxs("div", { className: "gc-slider-container flex flex-col gap-1.5 w-full", children: [
         /* @__PURE__ */ jsx("div", { className: "flex items-center justify-between gap-2", children: /* @__PURE__ */ jsx("span", { className: "gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate", children: "Forward / Reverse" }) }),
         /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3 w-full", children: [
-          /* @__PURE__ */ jsxs("div", { className: "relative flex flex-col grow min-w-0", children: [
+          /* @__PURE__ */ jsxs("div", { className: "relative flex flex-col grow min-w-0", style: { paddingBottom: "1.25rem" }, children: [
             /* @__PURE__ */ jsxs("div", { className: "relative flex items-center h-9 w-full", children: [
               /* @__PURE__ */ jsx(
                 Slider,
                 {
                   "aria-label": "Forward / Reverse",
+          disabled: isWingStowed || isWingTransitioning,
                   showValue: false,
-                  value: [forwardVel],
+                  value: [forwardCommand],
                   onValueChange: ([v]) => {
-                    const snapped = Math.abs(v) <= 0.25 ? 0 : Number(v.toFixed(1));
-                    setForwardVel(snapped);
+                    sceneObjectsRef.current.resumeCameraFraming?.();
+                    setForwardCommand(Math.abs(v) <= 0.02 ? 0 : v);
+                    setFrequencyOverride(null);
                   },
-                  min: -50,
-                  max: 50,
-                  step: 0.1
+                  min: -1,
+                  max: 1,
+                  step: 0.01
                 }
               ),
               /* @__PURE__ */ jsxs(
@@ -4935,7 +5231,8 @@ function Widget() {
                   variant: "ghost",
                   size: "sm",
                   "aria-label": "Snap Forward / Reverse to Hover (0.0 m/s)",
-                  onClick: () => setForwardVel(0),
+                  disabled: isWingStowed || isWingTransitioning,
+                  onClick: () => { setForwardCommand(0); setFrequencyOverride(null); },
                   style: { left: "50%" },
                   className: "absolute top-full -mt-1 -translate-x-1/2 h-auto py-0 px-1.5 inline-flex flex-col items-center text-[11px] leading-tight text-muted-foreground hover:text-foreground z-10",
                   children: [
@@ -4944,10 +5241,6 @@ function Widget() {
                   ]
                 }
               )
-            ] }),
-            /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start w-full pt-1 text-[11px] text-muted-foreground", children: [
-              /* @__PURE__ */ jsx("span", { children: "-50.0 m/s" }),
-              /* @__PURE__ */ jsx("span", { children: "+50.0 m/s" })
             ] })
           ] }),
           /* @__PURE__ */ jsx(
@@ -4957,7 +5250,7 @@ function Widget() {
                 minWidth: "var(--gc-slider-value-width, 12ch)"
               },
               className: "gc-slider-value self-start h-9 flex items-center justify-end text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap",
-              children: forwardVel === 0 ? "0.0 m/s (Hover)" : forwardVel > 0 ? `+${forwardVel.toFixed(1)} m/s (Fwd)` : `${forwardVel.toFixed(1)} m/s (Rev)`
+              children: formatFlightSpeed(forwardVel, "Fwd", "Rev")
             }
           )
         ] })
@@ -4965,21 +5258,23 @@ function Widget() {
       /* @__PURE__ */ jsxs("div", { className: "gc-slider-container flex flex-col gap-1.5 w-full", children: [
         /* @__PURE__ */ jsx("div", { className: "flex items-center justify-between gap-2", children: /* @__PURE__ */ jsx("span", { className: "gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate", children: "Climb / Descend" }) }),
         /* @__PURE__ */ jsxs("div", { className: "flex items-center gap-3 w-full", children: [
-          /* @__PURE__ */ jsxs("div", { className: "relative flex flex-col grow min-w-0", children: [
+          /* @__PURE__ */ jsxs("div", { className: "relative flex flex-col grow min-w-0", style: { paddingBottom: "1.25rem" }, children: [
             /* @__PURE__ */ jsxs("div", { className: "relative flex items-center h-9 w-full", children: [
               /* @__PURE__ */ jsx(
                 Slider,
                 {
                   "aria-label": "Climb / Descend",
+          disabled: isWingStowed || isWingTransitioning,
                   showValue: false,
-                  value: [climbVel],
+                  value: [climbCommand],
                   onValueChange: ([v]) => {
-                    const snapped = Math.abs(v) <= 0.2 ? 0 : Number(v.toFixed(1));
-                    setClimbVel(snapped);
+                    sceneObjectsRef.current.resumeCameraFraming?.();
+                    setClimbCommand(Math.abs(v) <= 0.02 ? 0 : v);
+                    setFrequencyOverride(null);
                   },
-                  min: -10,
-                  max: 10,
-                  step: 0.1
+                  min: -1,
+                  max: 1,
+                  step: 0.01
                 }
               ),
               /* @__PURE__ */ jsxs(
@@ -4989,7 +5284,8 @@ function Widget() {
                   variant: "ghost",
                   size: "sm",
                   "aria-label": "Snap Climb / Descend to Hover (0.0 m/s)",
-                  onClick: () => setClimbVel(0),
+                  disabled: isWingStowed || isWingTransitioning,
+                  onClick: () => { setClimbCommand(0); setFrequencyOverride(null); },
                   style: { left: "50%" },
                   className: "absolute top-full -mt-1 -translate-x-1/2 h-auto py-0 px-1.5 inline-flex flex-col items-center text-[11px] leading-tight text-muted-foreground hover:text-foreground z-10",
                   children: [
@@ -4998,10 +5294,6 @@ function Widget() {
                   ]
                 }
               )
-            ] }),
-            /* @__PURE__ */ jsxs("div", { className: "flex justify-between items-start w-full pt-1 text-[11px] text-muted-foreground", children: [
-              /* @__PURE__ */ jsx("span", { children: "-10.0 m/s" }),
-              /* @__PURE__ */ jsx("span", { children: "+10.0 m/s" })
             ] })
           ] }),
           /* @__PURE__ */ jsx(
@@ -5011,7 +5303,7 @@ function Widget() {
                 minWidth: "var(--gc-slider-value-width, 12ch)"
               },
               className: "gc-slider-value self-start h-9 flex items-center justify-end text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap",
-              children: climbVel === 0 ? "0.0 m/s (Hover)" : climbVel > 0 ? `+${climbVel.toFixed(1)} m/s (Climb)` : `${climbVel.toFixed(1)} m/s (Desc)`
+              children: formatFlightSpeed(climbVel, "Climb", "Desc")
             }
           )
         ] })
@@ -5020,10 +5312,15 @@ function Widget() {
         Slider,
         {
           label: "Flap frequency",
+          disabled: isWingStowed || isWingTransitioning,
           value: [flapFreq],
-          onValueChange: ([v]) => setFlapFreq(v),
-          min: 2,
-          max: 30,
+          onValueChange: ([v]) => {
+            sceneObjectsRef.current.resumeCameraFraming?.();
+            setFrequencyOverride(v);
+            setFlight(previous => ({ ...previous, frequencyHz: v }));
+          },
+          min: 0,
+          max: 60,
           step: 0.5,
           unit: " Hz"
         }
@@ -5032,8 +5329,9 @@ function Widget() {
         Slider,
         {
           label: "Wing length",
+          disabled: isWingStowed || isWingTransitioning,
           value: [wingLengthMeters],
-          onValueChange: ([v]) => setWingLengthMeters(v),
+          onValueChange: ([v]) => { sceneObjectsRef.current.resumeCameraFraming?.(); setWingLengthMeters(v); setFrequencyOverride(null); },
           min: 1,
           max: 10,
           step: 0.1,
@@ -5043,13 +5341,18 @@ function Widget() {
       /* @__PURE__ */ jsx(
         Slider,
         {
-          label: "Thrust limit",
-          value: [thrustLimitGrams],
-          onValueChange: ([v]) => setThrustLimitGrams(v),
+          label: /* @__PURE__ */ jsxs("span", { className: "inline-flex items-center gap-1", children: [
+            "Wing tip speed limit",
+            /* @__PURE__ */ jsx("span", { className: "material-icons !text-sm", role: "img", tabIndex: 0, title: "speeds > 340 m/s are supersonic", "aria-label": "speeds > 340 m/s are supersonic", children: "info_outline" })
+          ] }),
+          "aria-label": "Wing tip speed limit",
+          disabled: isWingStowed || isWingTransitioning,
+          value: [wingTipSpeedLimit],
+          onValueChange: ([v]) => { sceneObjectsRef.current.resumeCameraFraming?.(); setWingTipSpeedLimit(v); setFrequencyOverride(null); },
           min: 0,
-          max: 100000,
-          step: 10,
-          unit: " g",
+          max: 340,
+          step: 1,
+          unit: " m/s",
           className: "sm:col-span-2"
         }
       ),
@@ -5068,14 +5371,12 @@ function Widget() {
             ]
           }
         ),
-        /* @__PURE__ */ jsx(
-          Switch,
-          {
-            label: "Show airflow",
-            checked: showAirflow,
-            onCheckedChange: setShowAirflow
-          }
-        )
+        /* @__PURE__ */ jsxs("div", { className: "grid w-full items-center gap-3", style: { gridTemplateColumns: "1fr 1rem 1fr" }, children: [
+          /* @__PURE__ */ jsx(Switch, { label: "Show airflow", checked: showAirflow, onCheckedChange: setShowAirflow }),
+          /* @__PURE__ */ jsx("div", { "aria-hidden": true }),
+          /* @__PURE__ */ jsx(Switch, { label: isWingStowed ? "Unstow wing" : "Stow wing", checked: isWingStowed,
+            disabled: isWingTransitioning, onCheckedChange: toggleWingStow })
+        ] })
       ] }),
       /* @__PURE__ */ jsx("div", {
         className: "ornithopter-repository",

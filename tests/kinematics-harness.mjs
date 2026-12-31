@@ -39,6 +39,9 @@ const geometryStart = html.indexOf("const wingPlanform =");
 const geometryEnd = html.indexOf("function Widget()", geometryStart);
 const geometrySource = html.slice(geometryStart, geometryEnd);
 assert.ok(start >= 0 && end > start);
+const pilotStart = html.indexOf("    // Pilot adapter:");
+const pilotEnd = html.indexOf("    // End pilot control adapter.", pilotStart);
+const pilotSource = pilotStart >= 0 ? html.slice(pilotStart, pilotEnd) : "";
 const position = attribute(), color = attribute();
 const context = {
   Math, THREE: { Vector3, MathUtils },
@@ -52,14 +55,15 @@ const context = {
   traceBrakingColor: { r: 0, g: 0, b: 1 }
 };
 vm.createContext(context);
-export const model = vm.runInContext(`${geometrySource}\n${html.slice(start, end)}\n({
+export const model = vm.runInContext(`${geometrySource}\n${html.slice(start, end)}\n${pilotSource}\n({
   kinematics: computeKinematics, sweep: getSweepProfile,
   reaction: evaluateSectionReaction, trace: rebuildFigure8Trace,
   force: computeThrustLimitEnvelope, wingArea: computeWingAreaSquareMeters,
   forceReferenceArea: forceReferenceWingAreaSquareMeters,
   elasticSystem: createAeroelasticSystem, elasticStepper: createAeroelasticStepper,
   elasticCycle: getAeroelasticCycle, sampleElastic: sampleAeroelasticCycle,
-  airflow: updateAirflowMesh, tipAirspeed: computeWingTipAirspeed
+  airflow: updateAirflowMesh, tipAirspeed: computeWingTipAirspeed,
+  pilot: solvePilotControls, pilotCycle: samplePilotCycle
 });`, context);
 export const contributions = context.traceContributions;
 export const colors = color.array;
@@ -74,3 +78,12 @@ export function section(kin, span) {
   const reaction = normal.map(value => -normalFlow * Math.abs(normalFlow) * value);
   return { air, normal, chordFlow, reaction, aoa: Math.atan2(normalFlow, Math.abs(chordFlow)) * 180 / Math.PI };
 }
+
+export function pilotRunner(runtime, publish) {
+  const factory = vm.runInNewContext(`${geometrySource}\n${html.slice(start, end)}\n${pilotSource}\ncreatePilotSolverRunner;`, { ...context, ...runtime });
+  return factory(publish);
+}
+export const pilotMathRuntime = { ...context.THREE,
+  Quaternion: class { setFromEuler(euler) { Object.assign(this, euler); return this; } },
+  Euler: class { set(x, y, z, order) { Object.assign(this, { x, y, z, order }); return this; } }
+};
