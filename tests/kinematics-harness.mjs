@@ -63,7 +63,10 @@ export const model = vm.runInContext(`${geometrySource}\n${html.slice(start, end
   elasticSystem: createAeroelasticSystem, elasticStepper: createAeroelasticStepper,
   elasticCycle: getAeroelasticCycle, sampleElastic: sampleAeroelasticCycle,
   airflow: updateAirflowMesh, tipAirspeed: computeWingTipAirspeed,
-  pilot: solvePilotControls, pilotCycle: samplePilotCycle
+  pilot: solvePilotControls, pilotCycle: samplePilotCycle, motionCommand: pilotMotionCommand, baselinePilot: solveFullPatternPilotControls,
+  resistance: computePilotResistance, operatingPoint: solvePilotOperatingPoint,
+  constrainPattern: constrainPilotPattern, powerReference: getPilotPowerReference, betterPilotPoint: isBetterPilotPoint, curve: getPilotThrustCurve,
+  exportCurves: exportPilotCurveCache, restoreCurves: restorePilotCurveCache
 });`, context);
 export const contributions = context.traceContributions;
 export const colors = color.array;
@@ -79,9 +82,9 @@ export function section(kin, span) {
   return { air, normal, chordFlow, reaction, aoa: Math.atan2(normalFlow, Math.abs(chordFlow)) * 180 / Math.PI };
 }
 
-export function pilotRunner(runtime, publish) {
+export function pilotRunner(runtime, publish, prewarm = false) {
   const factory = vm.runInNewContext(`${geometrySource}\n${html.slice(start, end)}\n${pilotSource}\ncreatePilotSolverRunner;`, { ...context, ...runtime });
-  return factory(publish);
+  return factory(publish, prewarm);
 }
 export const pilotMathRuntime = { ...context.THREE,
   Quaternion: class { setFromEuler(euler) { Object.assign(this, euler); return this; } },
