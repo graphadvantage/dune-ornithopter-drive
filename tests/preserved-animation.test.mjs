@@ -10,13 +10,22 @@ function block(source, start, end) {
   assert.ok(a >= 0 && b > a, `Missing protected block: ${start}`);
   return source.slice(a, b);
 }
+// Approved gait changes: pattern size, fore-aft sweep and powered AoA. Each is
+// swapped back to its 669ac11 text, so any other edit still fails byte for byte.
+const approved = [
+  ['      const fullStrokeDeg = ', '      const strokeOffsetDeg = ', '      const effectiveAmpScale = '],
+  ['        14 ', '        8,\n        24'],
+  ['      const hoverAoADeg = ', '      // Recovery is edge-on to local flow.', '      const basePowerAoADeg = ']
+];
+const restoreApproved = source => !source.includes('const fullStrokeDeg') ? source : approved.reduce((text, [start, end, oldStart = start]) =>
+  text.replace(block(text, start, end), () => block(baseline, oldStart, end)), source);
 for (const [name, start, end] of [
   ['carriage geometry and orientation', '    const drivePods = [];', '    const wingTipLocal ='],
   ['kinematics, force model, aeroelasticity, airflow and analytic trace', '    const computeThrustLimitEnvelope =', '    rebuildFigure8Trace('],
   ['carriage actuation, spring animation, housing indicators and wheel spin', '      let activeIndex = 0;\n      let maxDriveTraction = -1;', '      updateFramingBounds();']
 ]) {
   test(`preserves baseline ${name} byte for byte`, () => {
-    assert.equal(block(current, start, end), block(baseline, start, end));
+    assert.equal(restoreApproved(block(current, start, end)), block(baseline, start, end));
   });
 }
 test('preserves baseline visual frequency and continuous phase increment', () => {

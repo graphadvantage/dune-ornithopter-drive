@@ -35,13 +35,14 @@ test("physical tip speed stays repeatable while paused and mirrors in reverse fl
 });
 
 test("tip-speed telemetry exposes the large-wing overspeed at the physical flap frequency", () => {
+  // The tip-travel limit keeps fast flight compact; only frequency overspeeds it.
   let slowPeak = 0, fastPeak = 0;
   for (let i = 0; i < 360; i++) {
     const phase = i * 2 * Math.PI / 360;
     slowPeak = Math.max(slowPeak, speed(phase, 2, 10, 50, 10));
     fastPeak = Math.max(fastPeak, speed(phase, 30, 10, 50, 10));
   }
-  assert.ok(slowPeak > 170 && slowPeak < 180);
-  assert.ok(fastPeak > 2000 && fastPeak < 2150);
+  assert.ok(slowPeak > 60 && slowPeak < 72);
+  assert.ok(fastPeak > 415 && fastPeak < 440);
   assert.ok(slowPeak < 340 && fastPeak > 340);
 });

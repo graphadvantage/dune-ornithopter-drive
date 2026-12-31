@@ -69,7 +69,19 @@ test("adjacent frequency and length settings blend sweep amplitude instead of sw
       let previous;
       for (let tick = 20; tick <= 300; tick++) {
         const amplitude = model.sweep(22, forward, climb, tick / 10, span, 450).amplitude;
-        if (previous !== undefined) assert.ok(Math.abs(amplitude - previous) < 0.01, "A 0.1 Hz change must not switch gaits");
+        if (previous !== undefined) {
+          const step = Math.abs(amplitude - previous);
+          assert.ok(step < 0.04, "A 0.1 Hz change must not switch gaits");
+          // Zoom in: a continuous change spreads over fine steps; a switch lands in one.
+          if (step > 0.005) {
+            let last = previous;
+            for (let fine = 1; fine <= 20; fine++) {
+              const next = model.sweep(22, forward, climb, tick / 10 - 0.1 + fine * 0.005, span, 450).amplitude;
+              assert.ok(Math.abs(next - last) < step * 0.3, "Sweep must change continuously with frequency");
+              last = next;
+            }
+          }
+        }
         previous = amplitude;
       }
     }

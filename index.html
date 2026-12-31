@@ -3012,6 +3012,30 @@ const computeWingAreaSquareMeters = lengthMeters => wingPlanform.chordMeters * l
   - 0.5 * (wingPlanform.chordMeters - wingPlanform.rootChordMeters) * wingPlanform.rootTransitionMeters
   - 0.5 * (wingPlanform.chordMeters - wingPlanform.tipChordMeters)
     * wingPlanform.tipTransitionFraction * lengthMeters;
+// Carbon-fiber build-up from the drawn wing. Spar radii match the rendered
+// tapered tube; wall, skin, core and resin allowances are design assumptions.
+const wingMassModel = Object.freeze({
+  laminateDensity: 1600, coreDensity: 60, // kg/m3
+  sparRootRadius: 0.095 / 3.25, sparTipRadius: 0.055 / 3.25, sparWall: 0.006, // m
+  skinThickness: 0.0012, thicknessRatio: 0.08, sectionFill: 0.68, // each of two skins
+  ribRadius: 0.0065, ribStations: Object.freeze([0.25, 0.5, 0.75]), joints: 1.1,
+  springRecovery: 0.95 // share of swing energy returned by an elastic wing root
+});
+const computeWingMassProperties = (lengthMeters, pivotOffsetMeters) => {
+  const w = wingMassModel, p = wingPlanform, stations = 60, dx = lengthMeters / stations;
+  let massKg = 0, inertiaKgM2 = 0;
+  const add = (kg, x) => { massKg += kg * w.joints; inertiaKgM2 += kg * w.joints * (pivotOffsetMeters + x) ** 2; };
+  for (let i = 0; i < stations; i++) {
+    const x = (i + 0.5) * dx, u = x / lengthMeters;
+    const chord = Math.min(p.chordMeters, p.rootChordMeters + (p.chordMeters - p.rootChordMeters) * x / p.rootTransitionMeters)
+      - (p.chordMeters - p.tipChordMeters) * Math.max(0, u - 1 + p.tipTransitionFraction) / p.tipTransitionFraction;
+    const outer = w.sparRootRadius + (w.sparTipRadius - w.sparRootRadius) * u, inner = Math.max(0, outer - w.sparWall);
+    add(dx * (w.laminateDensity * (Math.PI * (outer * outer - inner * inner) + 2 * w.skinThickness * chord)
+      + w.coreDensity * w.sectionFill * w.thicknessRatio * chord * chord), x);
+  }
+  for (const u of w.ribStations) add(w.laminateDensity * Math.PI * w.ribRadius ** 2 * p.chordMeters, u * lengthMeters);
+  return { massKg, inertiaKgM2 };
+};
 // Normalize the legacy coefficients using the previous tapered 1 m wing's
 // projected mesh area. This is a comparative baseline, not a measured calibration.
 const forceReferenceWingAreaSquareMeters = 0.18968354189509154;
@@ -3949,15 +3973,21 @@ function Widget() {
       const speedNorm = THREE.MathUtils.clamp(Math.hypot(vx / 5, vz / 4), 0, 1);
       const hoverSpanAtten = Math.pow(Math.max(1, wingLengthMeters), -0.72);
       const spanPatternScale = THREE.MathUtils.lerp(hoverSpanAtten, 1, speedNorm);
-      const effectiveAmpScale = ampScale * spanPatternScale;
-      const strokeAmpDeg = THREE.MathUtils.clamp(
+      const fullStrokeDeg = THREE.MathUtils.clamp(
         32 + vz * 2.2 + Math.abs(vx) * 0.9,
         18,
         46
-      ) * effectiveAmpScale;
+      );
+      // Limit tip travel in metres, tightening with forward speed. Stroke,
+      // offset and sweep shrink together, so faster flight needs frequency.
+      const tipReachMeters = wingLengthMeters + wingSpanRootX / sceneUnitsPerMeter;
+      const tipTravelMeters = 3.5 + 5.5 / (1 + (vx / 12) * (vx / 12));
+      const strokeLimitDeg = Math.asin(Math.min(0.8, tipTravelMeters / (2 * tipReachMeters))) * 180 / Math.PI;
+      const effectiveAmpScale = ampScale * Math.min(spanPatternScale, strokeLimitDeg / fullStrokeDeg);
+      const strokeAmpDeg = fullStrokeDeg * effectiveAmpScale;
       const strokeOffsetDeg = THREE.MathUtils.clamp(vz * 1.4, -8, 8) * effectiveAmpScale;
       const sweepAmpDeg = THREE.MathUtils.clamp(
-        14 + Math.abs(vx) * 1.4 - Math.abs(vz) * 0.5,
+        14 - Math.abs(vx) * 0.05 - Math.abs(vz) * 0.5,
         8,
         24
       ) * effectiveAmpScale * profile.amplitude;
@@ -3992,11 +4022,18 @@ function Widget() {
         1
       );
       const powerBlend = THREE.MathUtils.smoothstep(powerStrokeFactor, -0.35, 0.35);
-      const basePowerAoADeg = THREE.MathUtils.clamp(
+      const hoverAoADeg = THREE.MathUtils.clamp(
         pitchAmpDeg * 1.28 + vz * 1.8 + Math.abs(vx) * 1.1,
         18,
         36
       ) * effectiveAmpScale;
+      // Best-thrust AoA depends on flight speed over flapping tip speed: near
+      // 45 deg while flapping dominates, then falling in proportion to 1/ratio
+      // so a slow-flapping blade still helps instead of braking.
+      const speedRatio = Math.hypot(vx, vz) / Math.max(1, THREE.MathUtils.degToRad(strokeAmpDeg)
+        * cycleOmega * tipReachMeters / (1 - Math.abs(timingBias)));
+      const flightAoADeg = 45 / Math.pow(1 + Math.pow(speedRatio / 0.22, 4), 0.25) * Math.min(1, ampScale * 20);
+      const basePowerAoADeg = THREE.MathUtils.lerp(hoverAoADeg, flightAoADeg, speedNorm);
       // Recovery is edge-on to local flow. Reversing flight flips the blade
       // normal as well as the powered AoA, keeping the spar ahead of the cloth.
       let targetAoADeg = basePowerAoADeg * powerBlend * strokeDirection * flowDirection;
@@ -4467,6 +4504,8 @@ function Widget() {
       const radius = wingSpanRootX + baseWingLength * length, phaseStep = 0.002;
       const command = pilotMotionCommand(forward, climb, frequency, length, patternScale);
       let useful = 0, work = 0, peak = 0;
+      const pivotOffset = wingSpanRootX / sceneUnitsPerMeter, stationRadius = pivotOffset + 0.72 * length;
+      let firstRate = null, previousRate = 0, swing = 0; // squared angular rates
       for (let i = firstSample; i < lastSample; i++) {
         const phase = i / samples * 2 * Math.PI;
         if (!peakOnly || rigid) {
@@ -4476,6 +4515,9 @@ function Widget() {
           const wingSpeed = Math.hypot(kin.wingVelocityX, kin.wingVelocityY, kin.wingVelocityZ);
           work += Math.max(0, reaction.x * kin.wingVelocityX + reaction.y * kin.wingVelocityY + reaction.z * kin.wingVelocityZ)
             + 0.015 * airSpeed * wingSpeed * wingSpeed;
+          const rate = (wingSpeed / stationRadius) ** 2;
+          if (firstRate === null) firstRate = rate; else swing += Math.max(0, rate - previousRate);
+          previousRate = rate;
           if (rigid) {
             const ratio = radius / (wingSpanRootX + 0.72 * baseWingLength * length);
             peak = Math.max(peak, Math.hypot(kin.wingVelocityX * ratio,
@@ -4489,8 +4531,12 @@ function Widget() {
           peak = Math.max(peak, computeWingTipAirspeed(before, after, frequency, phaseStep, forward, climb));
         }
       }
-      return { availableThrustGrams: Math.max(0, useful / samples) * pressureToGrams,
-        actuatorPowerWatts: Math.max(0, work / samples) * pressureToWatts, peakTipSpeedMps: peak };
+      // Accelerating the wing costs its kinetic energy each swing; the elastic
+      // root returns most of it. Aerodynamic braking gets no recovery credit.
+      const inertialPowerWatts = firstRate === null ? 0 : 0.5 * computeWingMassProperties(length, pivotOffset).inertiaKgM2
+        * (swing + Math.max(0, firstRate - previousRate)) * frequency * (1 - wingMassModel.springRecovery);
+      return { availableThrustGrams: Math.max(0, useful / samples) * pressureToGrams, inertialPowerWatts,
+        actuatorPowerWatts: Math.max(0, work / samples) * pressureToWatts + inertialPowerWatts, peakTipSpeedMps: peak };
     };
     function* solveFullPatternPilotControls(forwardInput, climbInput, manualFrequency, length, tipLimit) {
       const forward = THREE.MathUtils.clamp(Number(forwardInput) || 0, -1, 1);
@@ -4667,29 +4713,28 @@ function Widget() {
       }
       return null;
     }
-    const isBetterPilotPoint = (candidate, incumbent) => {
-      if (!candidate) return false;
-      if (!incumbent) return true;
-      const tolerance = Math.max(1e-8, incumbent.directionalThrustGrams * 1e-4);
-      if (candidate.directionalThrustGrams > incumbent.directionalThrustGrams + tolerance) return true;
-      if (candidate.directionalThrustGrams < incumbent.directionalThrustGrams - tolerance) return false;
-      const efficiency = point => point.directionalThrustGrams / Math.max(1e-9, point.actuatorPowerWatts);
-      return efficiency(candidate) > efficiency(incumbent) * 1.0001;
-    };
+    // Thrust plateaus at fixed tip speed, so trade a little for lower power:
+    // halving power is worth about 13% thrust. One scalar keeps this transitive.
+    const pilotPointScore = (thrustGrams, powerWatts) => thrustGrams > 0
+      ? Math.log(thrustGrams) - 0.2 * Math.log(Math.max(1e-9, powerWatts)) : -Infinity;
+    const isBetterPilotPoint = (candidate, incumbent) => !!candidate && (!incumbent
+      || pilotPointScore(candidate.directionalThrustGrams, candidate.actuatorPowerWatts)
+        > pilotPointScore(incumbent.directionalThrustGrams, incumbent.actuatorPowerWatts) + 1e-5);
     function* getPilotPowerReference(length, tipLimit) {
       const key = JSON.stringify([length, tipLimit]);
       if (pilotPowerReferenceCache.has(key)) { yield; return pilotPowerReferenceCache.get(key); }
       const hover = yield* solveFullPatternPilotControls(0, 0, null, length, tipLimit);
       const hoverPower = hover.frequencyHz > 0 ? samplePilotCycle(0, 0, hover.frequencyHz, length).actuatorPowerWatts : 0;
       yield;
-      let maximumWatts = hoverPower;
+      let strongest = null;
       const points = [];
       for (const frequency of [2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 60]) {
         const point = (yield* constrainPilotPattern(1, 0, 1, length, tipLimit, frequency, 1))
           ?? (yield* constrainPilotPattern(1, 0, 1, length, tipLimit, frequency, 1, Infinity, true, true));
-        if (point) { points.push(point); maximumWatts = Math.max(maximumWatts, point.actuatorPowerWatts); }
+        if (point) { points.push(point); if (isBetterPilotPoint(point, strongest)) strongest = point; }
       }
-      const reference = { hoverWatts: hoverPower, maximumWatts, points };
+      // Full power is what the best forward point needs, not the costliest one.
+      const reference = { hoverWatts: hoverPower, maximumWatts: Math.max(hoverPower, (strongest?.actuatorPowerWatts ?? 0) / 0.985), points };
       if (pilotPowerReferenceCache.size >= 24) pilotPowerReferenceCache.delete(pilotPowerReferenceCache.keys().next().value);
       pilotPowerReferenceCache.set(key, reference);
       return reference;
@@ -4771,17 +4816,19 @@ function Widget() {
       for (const frequency of new Set(curve.map(point => point.frequencyHz))) for (const slow of [false, true]) {
         const points = curve.filter(point => point.frequencyHz === frequency && point.slow === slow).sort((a, b) => a.patternScale - b.patternScale);
         const feasible = point => point.actuatorPowerWatts <= powerLimit && point.peakTipSpeedMps <= planTipLimit;
-        let scale = 0, score = 0;
+        let scale = 0, score = -Infinity;
         points.forEach((low, i) => {
           if (!feasible(low)) return;
-          if (low.directionalThrustGrams > score) { score = low.directionalThrustGrams; scale = low.patternScale; }
+          const lowScore = pilotPointScore(low.directionalThrustGrams, low.actuatorPowerWatts);
+          if (lowScore > score) { score = lowScore; scale = low.patternScale; }
           const high = points[i + 1];
           if (!high || feasible(high)) return;
           // Interpolate to the first active power or tip-speed boundary.
           const fraction = (from, to, limit) => to > limit && from > 0 ? Math.log(limit / from) / Math.log(to / from) : 1;
           const t = Math.min(fraction(low.actuatorPowerWatts, high.actuatorPowerWatts, powerLimit),
             fraction(low.peakTipSpeedMps, high.peakTipSpeedMps, planTipLimit));
-          const estimate = low.directionalThrustGrams + t * (high.directionalThrustGrams - low.directionalThrustGrams);
+          const between = key => low[key] + t * (high[key] - low[key]);
+          const estimate = pilotPointScore(between("directionalThrustGrams"), between("actuatorPowerWatts"));
           if (estimate > score) { score = estimate; scale = low.patternScale * Math.pow(high.patternScale / low.patternScale, t); }
         });
         if (scale > 0) seeds.push({ frequencyHz: frequency, patternScale: scale, score, slow });
@@ -4954,11 +5001,11 @@ function Widget() {
         computeWingTipAirspeed, createAeroelasticSystem, createAeroelasticStepper,
         getAeroelasticCycle, sampleAeroelasticCycle, evaluateSectionReaction, getSweepProfile,
         pilotMotionCommand, samplePilotCycle, solveFullPatternPilotControls, computePilotResistance,
-        solvePilotOperatingPoint, constrainPilotPattern, isBetterPilotPoint, getPilotPowerReference,
+        solvePilotOperatingPoint, constrainPilotPattern, isBetterPilotPoint, pilotPointScore, computeWingMassProperties, getPilotPowerReference,
         pilotCurveKey, rememberPilotPoint, getPilotThrustCurve, warmPilotPowerCurves, computePilotControls, mirrorPilotPoint,
         exportPilotCurveCache, restorePilotCurveCache, solvePilotControls };
       const cachePrefix = "dune-ornithopter-drive:power-curves:v1:";
-      const modelSource = JSON.stringify([wingPlanform, forceReferenceWingAreaSquareMeters, baseWingLength, sceneUnitsPerMeter, wingSpanRootX])
+      const modelSource = JSON.stringify([wingPlanform, wingMassModel, forceReferenceWingAreaSquareMeters, baseWingLength, sceneUnitsPerMeter, wingSpanRootX])
         + Object.values(functions).map(fn => fn.toString()).join("\n");
       let signature = 2166136261;
       for (let i = 0; i < modelSource.length; i++) signature = Math.imul(signature ^ modelSource.charCodeAt(i), 16777619) >>> 0;
@@ -5015,7 +5062,7 @@ function Widget() {
       if (typeof Worker !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
         try {
           const source = `const THREE = (${createPilotMath.toString()})();
-const wingPlanform = ${JSON.stringify(wingPlanform)}, forceReferenceWingAreaSquareMeters = ${forceReferenceWingAreaSquareMeters};
+const wingPlanform = ${JSON.stringify(wingPlanform)}, wingMassModel = ${JSON.stringify(wingMassModel)}, forceReferenceWingAreaSquareMeters = ${forceReferenceWingAreaSquareMeters};
 const baseWingLength = ${baseWingLength}, sceneUnitsPerMeter = ${sceneUnitsPerMeter}, wingSpanRootX = ${wingSpanRootX};
 const tempQuat = new THREE.Quaternion(), tempEuler = new THREE.Euler();
 const sweepProfileCache = new Map(), aeroelasticCycleCache = new Map();

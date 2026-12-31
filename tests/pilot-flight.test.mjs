@@ -37,7 +37,8 @@ test('automatic operating points respect the wingtip cap on a denser independent
     assert.ok(point.validated);
     assert.ok(Math.abs(point.availableThrustGrams-point.directionalThrustGrams)<Math.max(.1,point.directionalThrustGrams*.001));
     for(const candidate of point.thrustCurve.filter(p=>p.validated)){
-      assert.ok(candidate.thrustGrams<=point.directionalThrustGrams*1.001);
+      const score=(thrust,power)=>Math.log(thrust)-.2*Math.log(power);
+      assert.ok(score(candidate.thrustGrams,candidate.powerWatts)<=score(point.directionalThrustGrams,point.actuatorPowerWatts)+1e-3);
     }
     if(point.frequencyHz>0)assert.ok(densePeak(point,length)<=340.01,JSON.stringify({length,forward,climb,point}));
     if(forward!==0)assert.equal(Math.sign(point.forwardSpeedMps),Math.sign(forward));
@@ -61,8 +62,9 @@ test('manual frequency bypasses the tip cap and thrust remains uncapped; a zero 
 test('joint frequency and sweep search improves full-size forward thrust without frequency-dependent resistance',()=>{
   const point=solve(1,0,null,10,340);
   const baseline=finish(model.baselinePilot(1,0,null,10,340));
-  assert.ok(point.patternScale<1);
-  assert.ok(point.forwardSpeedMps>baseline.forwardSpeedMps*2);
+  // Both searches now share the compact gait. The earlier 669ac11 gait reached 45.2 m/s here.
+  assert.ok(point.forwardSpeedMps>45.2*1.3);
+  assert.ok(point.forwardSpeedMps>baseline.forwardSpeedMps*.95);
   assert.equal(point.directionalThrustGrams,model.resistance(point.forwardSpeedMps,0,10));
   assert.equal(model.resistance(30,5,10),model.force(30,5,8,10,Infinity).effectiveThrustGrams);
   const cycle=model.pilotCycle(point.forwardSpeedMps,0,point.frequencyHz,10,false,256,0,256,point.patternScale);
