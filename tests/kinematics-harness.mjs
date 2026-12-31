@@ -56,17 +56,16 @@ const context = {
 };
 vm.createContext(context);
 export const model = vm.runInContext(`${geometrySource}\n${html.slice(start, end)}\n${pilotSource}\n({
-  kinematics: computeKinematics, sweep: getSweepProfile,
+  kinematics: computeKinematics, required: computeRequiredReaction, jets: computeJetAssist, jato: computeJatoKg, vehicle: vehicleModel,
   reaction: evaluateSectionReaction, trace: rebuildFigure8Trace,
   force: computeThrustLimitEnvelope, wingArea: computeWingAreaSquareMeters,
   forceReferenceArea: forceReferenceWingAreaSquareMeters,
   elasticSystem: createAeroelasticSystem, elasticStepper: createAeroelasticStepper,
   elasticCycle: getAeroelasticCycle, sampleElastic: sampleAeroelasticCycle,
   airflow: updateAirflowMesh, tipAirspeed: computeWingTipAirspeed,
-  pilot: solvePilotControls, pilotCycle: samplePilotCycle, motionCommand: pilotMotionCommand, baselinePilot: solveFullPatternPilotControls,
-  resistance: computePilotResistance, operatingPoint: solvePilotOperatingPoint,
-  constrainPattern: constrainPilotPattern, powerReference: getPilotPowerReference, betterPilotPoint: isBetterPilotPoint, curve: getPilotThrustCurve,
-  exportCurves: exportPilotCurveCache, restoreCurves: restorePilotCurveCache,
+  pilot: solvePilotControls, pilotCycle: samplePilotCycle, pilotPeak: samplePilotPeak, trim: trimPilotGait,
+  resistance: computePilotResistance, topSpeed: getPilotTopSpeed, loadFraction: getPilotLoadFraction,
+  exportCache: exportPilotCache, restoreCache: restorePilotCache,
   wingMass: computeWingMassProperties, solutionCount: () => pilotSolutionCache.size, pilotMath: createPilotMath
 });`, context);
 export const contributions = context.traceContributions;

@@ -3021,6 +3021,11 @@ const wingMassModel = Object.freeze({
   ribRadius: 0.0065, ribStations: Object.freeze([0.25, 0.5, 0.75]), joints: 1.1,
   springRecovery: 0.95 // share of swing energy returned by an elastic wing root
 });
+// Vehicle carried by the wings. Weight is shared equally and scaled by wing
+// area, so shorter wings stand for a proportionally lighter vehicle. Jets tilt
+// between lift and forward thrust, and JATO boosters add lift around hover. Thrust
+// figures and the jets' drag share and tilt limit are design assumptions.
+const vehicleModel = Object.freeze({ wings: 8, emptyKg: 5500, maxTakeoffKg: 8500, jetThrustKg: 2100, jetDragShare: 0.8, maxJetTiltDeg: 70, jatoThrustKg: 1500, wingLengthMeters: 10 });
 const computeWingMassProperties = (lengthMeters, pivotOffsetMeters) => {
   const w = wingMassModel, p = wingPlanform, stations = 60, dx = lengthMeters / stations;
   let massKg = 0, inertiaKgM2 = 0;
@@ -3093,7 +3098,7 @@ function Widget() {
   const [wingTipSpeedLimit, setWingTipSpeedLimit] = useState(340);
   const [wingLengthMeters, setWingLengthMeters] = useState(1);
   const flapFreq = flight.frequencyHz, forwardVel = flight.forwardSpeedMps, climbVel = flight.climbSpeedMps;
-  const thrustLimitGrams = flight.patternCommandGrams ?? Infinity; // Legacy amplitude input only; reported thrust is uncapped.
+  const patternScale = flight.patternScale ?? 1, bladeAngleDeg = flight.bladeAngleDeg ?? 45;
   const [viewMode, setViewMode] = useState("assembly");
   const [showAirflow, setShowAirflow] = useState(true);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -3117,9 +3122,9 @@ function Widget() {
   const wingTransitionRef = useRef(false);
   const flapFreqRef = useRef(flapFreq);
   const wingLengthMetersRef = useRef(wingLengthMeters);
-  const thrustLimitGramsRef = useRef(thrustLimitGrams);
+  const patternScaleRef = useRef(patternScale);
   const pilotThrustRef = useRef(flight.directionalThrustGrams ?? null);
-  const featherPitchRef = useRef(22);
+  const featherPitchRef = useRef(bladeAngleDeg);
   const forwardVelRef = useRef(forwardVel);
   const climbVelRef = useRef(climbVel);
   const viewModeRef = useRef(viewMode);
@@ -3150,7 +3155,7 @@ function Widget() {
     if (next) sceneObjectsRef.current.cancelPilotFlight?.();
     else {
       setForwardCommand(0); setClimbCommand(0); setFrequencyOverride(null);
-      setFlight(previous => ({ ...previous, frequencyHz: 8, forwardSpeedMps: 0, climbSpeedMps: 0, patternScale: 1, patternCommandGrams: Infinity, directionalThrustGrams: 0 }));
+      setFlight(previous => ({ ...previous, frequencyHz: 8, forwardSpeedMps: 0, climbSpeedMps: 0, patternScale: 1, bladeAngleDeg: 45, directionalThrustGrams: 0 }));
     }
     sceneObjectsRef.current.beginWingTransition?.(next);
   };
@@ -3161,8 +3166,9 @@ function Widget() {
     flapFreqRef.current = flapFreq;
   }, [flapFreq]);
   useEffect(() => {
-    thrustLimitGramsRef.current = thrustLimitGrams;
-  }, [thrustLimitGrams]);
+    patternScaleRef.current = patternScale;
+    featherPitchRef.current = bladeAngleDeg;
+  }, [patternScale, bladeAngleDeg]);
   useEffect(() => { pilotThrustRef.current = flight.directionalThrustGrams ?? null; }, [flight]);
   useEffect(() => {
     wingLengthMetersRef.current = wingLengthMeters;
@@ -3946,61 +3952,70 @@ function Widget() {
         thrustZGrams: thrustZGrams * thrustScale
       };
     };
-    const sweepProfileCache = new Map();
+    // One wing's share of a vehicle-level force in kg, scaled by wing area.
+    const wingShareGrams = (vehicleKg, wingLengthMeters) => vehicleKg * 1000 / vehicleModel.wings
+      * computeWingAreaSquareMeters(wingLengthMeters) / computeWingAreaSquareMeters(vehicleModel.wingLengthMeters);
+    // The jets run at full thrust. They tilt just far enough to cancel most of
+    // the drag and spend the rest on lift: straight up in hover, well forward at
+    // top speed. The tilt eases into its limit, so the jets always keep some lift
+    // and the wings overcome the remaining drag.
+    const computeJetAssist = (vx, vz, wingLengthMeters) => {
+      const thrustGrams = wingShareGrams(vehicleModel.jetThrustKg, wingLengthMeters);
+      const drag = computeThrustLimitEnvelope(vx, vz, 8, wingLengthMeters, Infinity).thrustZGrams;
+      const maxForwardGrams = thrustGrams * Math.sin(THREE.MathUtils.degToRad(vehicleModel.maxJetTiltDeg));
+      const wantedGrams = drag * vehicleModel.jetDragShare;
+      const forwardGrams = wantedGrams / Math.pow(1 + Math.pow(wantedGrams / maxForwardGrams, 6), 1 / 6);
+      return { forwardGrams, upGrams: Math.sqrt(Math.max(0, thrustGrams * thrustGrams - forwardGrams * forwardGrams)) };
+    };
+    // JATO boosters push straight up in hover and climb, then hand their load to
+    // the wings as forward speed or descent builds. Burn time is not modeled.
+    const computeJatoKg = (vx, vz) => vehicleModel.jatoThrustKg
+      / ((1 + Math.pow(vx / 20, 4)) * (1 + Math.pow(Math.min(0, vz) / 8, 4)));
+    const hoverAssistKg = vehicleModel.jetThrustKg + vehicleModel.jatoThrustKg;
+    // Reaction each wing must impart to the air: down to carry what the jets do
+    // not, plus any resistance beyond them. Below a wingLoad of 1 the wings give
+    // up part of their hover load, so the vehicle is only partly supported.
+    const computeRequiredReaction = (vx, vz, wingLengthMeters, wingLoad = 1) => {
+      const drag = computeThrustLimitEnvelope(vx, vz, 8, wingLengthMeters, Infinity);
+      const jets = computeJetAssist(vx, vz, wingLengthMeters);
+      const heldKg = hoverAssistKg + wingLoad * (vehicleModel.maxTakeoffKg - hoverAssistKg);
+      return { yGrams: drag.thrustYGrams + jets.upGrams - wingShareGrams(heldKg - computeJatoKg(vx, vz), wingLengthMeters),
+        zGrams: drag.thrustZGrams - jets.forwardGrams };
+    };
     const aeroelasticCycleCache = new Map();
     const zeroElasticState = { tipBendY: 0, tipSweepZ: 0, tipTwistRad: 0 };
-    const computeKinematics = (phase, pitchAmpDeg, vx, vz, freqHz = flapFreqRef.current, wingLengthMeters = wingLengthMetersRef.current, limitGrams = thrustLimitGramsRef.current, sweepProfile = null, elasticOverride = null) => {
-      const profile = sweepProfile || getSweepProfile(pitchAmpDeg, vx, vz, freqHz, wingLengthMeters, limitGrams);
+    const computeKinematics = (phase, bladeAngleDeg, vx, vz, freqHz = flapFreqRef.current, wingLengthMeters = wingLengthMetersRef.current, patternScale = patternScaleRef.current, elasticOverride = null) => {
       const flowDirection = vx < 0 ? -1 : 1;
-      const strokeDirection = vz < 0 ? -1 : 1;
       // Reparameterize TIME, not the spatial 2:1 Lissajous curve. The powered
       // half takes ~57% of a cycle; unloaded recovery takes ~43%. Solve
-      // clockPhase = strokePhase - timingBias * sin(strokePhase).
-      const timingBias = 0.22 * strokeDirection;
+      // clockPhase = strokePhase - timingBias * sin(strokePhase). The vehicle
+      // always needs lift, so the downstroke is powered in descent as well.
+      const timingBias = 0.22;
       let strokePhase = phase;
       for (let i = 0; i < 5; i++) {
         strokePhase -= (strokePhase - timingBias * Math.sin(strokePhase) - phase)
           / (1 - timingBias * Math.cos(strokePhase));
       }
       const phaseRate = 1 / (1 - timingBias * Math.cos(strokePhase));
-      const { ampScale } = computeThrustLimitEnvelope(
-        vx,
-        vz,
-        freqHz,
-        wingLengthMeters,
-        limitGrams
-      );
-      const speedNorm = THREE.MathUtils.clamp(Math.hypot(vx / 5, vz / 4), 0, 1);
-      const hoverSpanAtten = Math.pow(Math.max(1, wingLengthMeters), -0.72);
-      const spanPatternScale = THREE.MathUtils.lerp(hoverSpanAtten, 1, speedNorm);
-      const fullStrokeDeg = THREE.MathUtils.clamp(
-        32 + vz * 2.2 + Math.abs(vx) * 0.9,
-        18,
-        46
-      );
-      // Limit tip travel in metres, tightening with forward speed. Stroke,
-      // offset and sweep shrink together, so faster flight needs frequency.
+      const ampScale = THREE.MathUtils.clamp(patternScale, 0, 1);
+      // Near hover the stroke moves down and forward to lift without pushing;
+      // by 20 m/s it is upright with a narrower figure-8. Tip travel is limited
+      // in metres and tightens with speed, so fast flight needs frequency.
+      const hoverShare = 1 / (1 + Math.pow(vx / 13, 4));
       const tipReachMeters = wingLengthMeters + wingSpanRootX / sceneUnitsPerMeter;
-      const tipTravelMeters = 3.5 + 5.5 / (1 + (vx / 12) * (vx / 12));
-      const strokeLimitDeg = Math.asin(Math.min(0.8, tipTravelMeters / (2 * tipReachMeters))) * 180 / Math.PI;
-      const effectiveAmpScale = ampScale * Math.min(spanPatternScale, strokeLimitDeg / fullStrokeDeg);
-      const strokeAmpDeg = fullStrokeDeg * effectiveAmpScale;
-      const strokeOffsetDeg = THREE.MathUtils.clamp(vz * 1.4, -8, 8) * effectiveAmpScale;
-      const sweepAmpDeg = THREE.MathUtils.clamp(
-        14 - Math.abs(vx) * 0.05 - Math.abs(vz) * 0.5,
-        8,
-        24
-      ) * effectiveAmpScale * profile.amplitude;
-      const strokePlaneTilt = THREE.MathUtils.clamp(vx * 0.085, -0.45, 0.45);
-      const rawFlapRad = THREE.MathUtils.degToRad(strokeAmpDeg) * Math.sin(strokePhase) + THREE.MathUtils.degToRad(strokeOffsetDeg);
-      const baseSweepRad = flowDirection * THREE.MathUtils.degToRad(sweepAmpDeg) * Math.sin(2 * strokePhase);
+      const tipTravelMeters = 4.5 + 2.5 / (1 + Math.pow(vx / 30, 4));
+      const strokeAmpRad = Math.asin(Math.min(0.64, tipTravelMeters / (2 * tipReachMeters))) * ampScale;
+      const sweepAmpRad = strokeAmpRad * (0.12 + 0.15 * hoverShare);
+      const strokePlaneTilt = flowDirection * 0.77 * hoverShare;
+      const rawFlapRad = strokeAmpRad * Math.sin(strokePhase);
+      const baseSweepRad = flowDirection * sweepAmpRad * Math.sin(2 * strokePhase);
       const strokeRad = rawFlapRad * Math.cos(strokePlaneTilt);
       const sweepRad = baseSweepRad - rawFlapRad * Math.sin(strokePlaneTilt);
       const rRef = (wingSpanRootX + 0.72 * baseWingLength * wingLengthMeters) / sceneUnitsPerMeter;
       const cycleOmega = 2 * Math.PI * Math.max(2, freqHz);
       const omegaEff = cycleOmega * phaseRate;
-      const dRawFlapDt = THREE.MathUtils.degToRad(strokeAmpDeg) * Math.cos(strokePhase) * omegaEff;
-      const dBaseSweepDt = flowDirection * THREE.MathUtils.degToRad(sweepAmpDeg) * 2 * Math.cos(2 * strokePhase) * omegaEff;
+      const dRawFlapDt = strokeAmpRad * Math.cos(strokePhase) * omegaEff;
+      const dBaseSweepDt = flowDirection * sweepAmpRad * 2 * Math.cos(2 * strokePhase) * omegaEff;
       const dStrokeDt = dRawFlapDt * Math.cos(strokePlaneTilt);
       const dSweepDt = dBaseSweepDt - dRawFlapDt * Math.sin(strokePlaneTilt);
       const vWingX = -rRef * (Math.sin(sweepRad) * dSweepDt * Math.cos(strokeRad)
@@ -4010,38 +4025,28 @@ function Widget() {
       const vWingZ = -rRef * Math.cos(sweepRad) * dSweepDt;
       const vAirX = -vWingX;
       const vAirY = -vz * 2.4 - vWingY;
-      const inducedChordInflow = 1.65 * effectiveAmpScale + Math.abs(vx) * 2.4;
+      const inducedChordInflow = 1.65 * ampScale + Math.abs(vx) * 2.4;
       const effAirZ = flowDirection * Math.max(0.85, inducedChordInflow - flowDirection * vWingZ * 0.65);
       const peakStrokeRate = Math.max(
         0.05,
-        THREE.MathUtils.degToRad(strokeAmpDeg) * cycleOmega
+        strokeAmpRad * cycleOmega * Math.cos(strokePlaneTilt)
       );
       const powerStrokeFactor = THREE.MathUtils.clamp(
-        -dStrokeDt * strokeDirection / peakStrokeRate,
+        -dStrokeDt / peakStrokeRate,
         -1,
         1
       );
       const powerBlend = THREE.MathUtils.smoothstep(powerStrokeFactor, -0.35, 0.35);
-      const hoverAoADeg = THREE.MathUtils.clamp(
-        pitchAmpDeg * 1.28 + vz * 1.8 + Math.abs(vx) * 1.1,
-        18,
-        36
-      ) * effectiveAmpScale;
-      // Best-thrust AoA depends on flight speed over flapping tip speed: near
-      // 45 deg while flapping dominates, then falling in proportion to 1/ratio
-      // so a slow-flapping blade still helps instead of braking.
-      const speedRatio = Math.hypot(vx, vz) / Math.max(1, THREE.MathUtils.degToRad(strokeAmpDeg)
-        * cycleOmega * tipReachMeters / (1 - Math.abs(timingBias)));
-      const flightAoADeg = 45 / Math.pow(1 + Math.pow(speedRatio / 0.22, 4), 0.25) * Math.min(1, ampScale * 20);
-      const basePowerAoADeg = THREE.MathUtils.lerp(hoverAoADeg, flightAoADeg, speedNorm);
-      // Recovery is edge-on to local flow. Reversing flight flips the blade
-      // normal as well as the powered AoA, keeping the spar ahead of the cloth.
-      let targetAoADeg = basePowerAoADeg * powerBlend * strokeDirection * flowDirection;
+      // The solver chooses the blade angle: steep to lift in slow flight, and
+      // shallow to turn more of the force into thrust in fast flight. Recovery
+      // is edge-on to local flow. Reversing flight flips the blade normal as
+      // well as the powered AoA, keeping the spar ahead of the cloth.
+      let targetAoADeg = bladeAngleDeg * Math.min(1, ampScale * 20) * powerBlend * flowDirection;
       // Use one settled, history-dependent structural cycle for the wing,
       // force colors and random-access framing queries. Queries do not advance
       // a mutable solver or depend on render frame rate.
       const elastic = elasticOverride || sampleAeroelasticCycle(
-        getAeroelasticCycle(pitchAmpDeg, Math.abs(vx), vz, freqHz, wingLengthMeters, limitGrams, profile),
+        getAeroelasticCycle(bladeAngleDeg, Math.abs(vx), vz, freqHz, wingLengthMeters, patternScale),
         phase, freqHz, wingLengthMeters
       );
       // The reversed spar-leading blade has mirrored local bend/twist axes.
@@ -4077,8 +4082,15 @@ function Widget() {
       // A power AoA that is too large for the current inflow can cause braking,
       // especially with short wings at low frequency. Reduce the actual AoA
       // where necessary; trace colors continue to show the resulting force.
-      const referenceY = vx === 0 && vz === 0 ? -1 : -vz;
-      const referenceZ = vx;
+      const required = computeRequiredReaction(vx, vz, wingLengthMeters);
+      const referenceY = required.yGrams, referenceZ = required.zGrams;
+      // Ease the blade in as the airflow turns far enough for lift to help. A
+      // blade that can only drag usefully stays edge-on instead of snapping.
+      const referenceInward = Math.sin(strokeRad) * referenceY, referenceUp = Math.cos(strokeRad) * referenceY;
+      const referenceAft = Math.sin(sweepRad) * referenceInward + Math.cos(sweepRad) * referenceZ;
+      const liftAlignment = flowDirection * (localAirY * referenceAft - localAirZ * referenceUp)
+        / (sectionSpeed * Math.max(1e-6, Math.hypot(referenceUp, referenceAft)));
+      targetAoADeg *= THREE.MathUtils.smoothstep(liftAlignment, 0, 0.3);
       const referenceAfterStrokeX = Math.sin(strokeRad) * referenceY;
       const localReferenceX = Math.cos(sweepRad) * referenceAfterStrokeX - Math.sin(sweepRad) * referenceZ;
       const localReferenceY = Math.cos(strokeRad) * referenceY;
@@ -4186,17 +4198,17 @@ function Widget() {
         v[0] = v0 + h * a[0]; v[1] = v1 + h * a[1]; v[2] = v2 + h * a[2];
       };
     };
-    const getAeroelasticCycle = (pitchAmpDeg, forward, climb, frequency, wingLengthMeters, limitGrams, profile) => {
-      const key = [pitchAmpDeg, forward, climb, frequency, wingLengthMeters, limitGrams, profile.amplitude].join(",");
+    const getAeroelasticCycle = (bladeAngleDeg, forward, climb, frequency, wingLengthMeters, patternScale) => {
+      const key = [bladeAngleDeg, forward, climb, frequency, wingLengthMeters, Math.min(1, patternScale)].join(",");
       if (aeroelasticCycleCache.has(key)) return aeroelasticCycleCache.get(key);
       const samples = 128;
       const cycle = { samples, positions: new Float64Array(samples * 3), velocities: new Float64Array(samples * 3) };
-      if (limitGrams > 0) {
+      if (patternScale > 0) {
         const dt = 1 / (frequency * samples), length = wingLengthMeters;
         const nominal = [];
         for (let i = 0; i < samples; i++) {
           nominal.push(computeKinematics(i / samples * 2 * Math.PI,
-            pitchAmpDeg, forward, climb, frequency, wingLengthMeters, limitGrams, profile, zeroElasticState));
+            bladeAngleDeg, forward, climb, frequency, wingLengthMeters, patternScale, zeroElasticState));
         }
         const loads = [];
         // Linearized aerodynamic and inertial excitation around the nominal
@@ -4274,68 +4286,6 @@ function Widget() {
         reaction: normal.multiplyScalar(-normalSpeed * Math.abs(normalSpeed)),
         airSpeed: air.length()
       };
-    };
-    const getSweepProfile = (pitchAmpDeg, vx, vz, freqHz, wingLengthMeters, limitGrams) => {
-      // Solve once per settings change, outside the animation's phase loop.
-      // Canonical positive forward speed guarantees mirrored reverse gaits.
-      const forward = Math.abs(vx);
-      const key = [pitchAmpDeg, forward, vz, freqHz, wingLengthMeters, limitGrams].join(",");
-      if (sweepProfileCache.has(key)) return sweepProfileCache.get(key);
-      const baseline = { amplitude: 1 };
-      let selected = baseline;
-      if (limitGrams > 0) {
-        const reference = new THREE.Vector3(0, -vz, forward);
-        if (reference.lengthSq() === 0) reference.set(0, -1, 0);
-        reference.normalize();
-        const candidates = [];
-        const samples = 72;
-        for (const amplitude of [0.65, 1, 1.35]) {
-          // Preserve the 2:1 Lissajous phase relationship at every setting.
-          // Only sweep amplitude is adaptive; timing must not swap the lobes.
-          const profile = { amplitude };
-          let useful = 0;
-          let braking = 0;
-          let work = 0;
-          for (let i = 0; i < samples; i++) {
-            const kin = computeKinematics(i / samples * 2 * Math.PI,
-              pitchAmpDeg, forward, vz, freqHz, wingLengthMeters, limitGrams, profile, zeroElasticState);
-            const { reaction, airSpeed } = evaluateSectionReaction(kin, wingLengthMeters);
-            const contribution = reaction.dot(reference);
-            useful += contribution;
-            braking += Math.max(0, -contribution);
-            // Positive actuator work; no credit for hypothetical regeneration.
-            // A small profile-loss proxy prevents zero-load efficiency wins.
-            work += Math.max(0, reaction.x * kin.wingVelocityX
-              + reaction.y * kin.wingVelocityY + reaction.z * kin.wingVelocityZ)
-              + 0.015 * Math.pow(airSpeed, 3);
-          }
-          candidates.push({ profile, useful, braking, work });
-        }
-        const baselineIndex = candidates.findIndex(candidate => candidate.profile.amplitude === 1);
-        const baselineOutput = candidates[baselineIndex].useful;
-        const scores = candidates.map(candidate =>
-          (candidate.useful - 0.5 * candidate.braking) / Math.max(1e-6, candidate.work));
-        const baselineScore = scores[baselineIndex];
-        const bestScore = Math.max(...scores);
-        if (baselineOutput > 1e-6 && baselineScore > 0) {
-          // Blend improvements into the baseline instead of switching winners.
-          // A smooth gate rejects weak output and inefficient larger sweeps.
-          let totalWeight = 1;
-          let amplitude = 1;
-          candidates.forEach((candidate, i) => {
-            if (i === baselineIndex) return;
-            const loadWeight = THREE.MathUtils.smoothstep(candidate.useful / baselineOutput, 0.85, 0.95);
-            const improvementWeight = THREE.MathUtils.smoothstep(scores[i] / baselineScore, 1, 1.05);
-            const weight = loadWeight * improvementWeight * Math.exp(8 * (scores[i] / bestScore - 1));
-            totalWeight += weight;
-            amplitude += weight * candidate.profile.amplitude;
-          });
-          selected = { amplitude: amplitude / totalWeight };
-        }
-      }
-      if (sweepProfileCache.size >= 128) sweepProfileCache.clear();
-      sweepProfileCache.set(key, selected);
-      return selected;
     };
     const updateAirflowMesh = (kin, vx, vz, frequency, wingLengthMeters, ampScale, scroll, mesh) => {
       const { stations, segments, positions, colors, speeds } = mesh;
@@ -4425,31 +4375,26 @@ function Widget() {
       });
       return { minSpeed, maxSpeed, wakeLength, upstreamLead };
     };
-    const rebuildFigure8Trace = (pitchAmpDeg, vx, vz, wingLengthMeters, freqHz = flapFreqRef.current, limitGrams = thrustLimitGramsRef.current) => {
+    const rebuildFigure8Trace = (bladeAngleDeg, vx, vz, wingLengthMeters, freqHz = flapFreqRef.current, patternScale = patternScaleRef.current) => {
       const posAttr = traceGeo.getAttribute(
         "position"
       );
       const pt = new THREE.Vector3();
-      const thrustDirection = new THREE.Vector3();
-      const envelope = computeThrustLimitEnvelope(vx, vz, freqHz, wingLengthMeters, limitGrams);
-      // In hover, classify supporting lift by its downward reaction on the air.
-      // This trace reference does not add any net directional thrust or arrow.
-      if (vx === 0 && vz === 0) {
-        thrustDirection.set(0, -1, 0);
-      } else {
-        thrustDirection.set(0, envelope.thrustYGrams, envelope.thrustZGrams).normalize();
-      }
+      // Classify against what the wing is for: carrying the vehicle's weight
+      // and overcoming resistance, at every flight setting including hover.
+      const required = computeRequiredReaction(vx, vz, wingLengthMeters);
+      const requiredDirection = new THREE.Vector3(0, required.yGrams, required.zGrams).normalize();
       let peakContribution = 0;
       for (let i = 0; i < traceSamples; i++) {
         const p = i / traceSamples * Math.PI * 2;
         const kinematics = computeKinematics(
           p,
-          pitchAmpDeg,
+          bladeAngleDeg,
           vx,
           vz,
           freqHz,
           wingLengthMeters,
-          limitGrams
+          patternScale
         );
         const { quat, tipBendY, tipSweepZ } = kinematics;
         pt.set(
@@ -4459,7 +4404,7 @@ function Widget() {
         ).applyQuaternion(quat);
         posAttr.setXYZ(i, pt.x, pt.y, pt.z);
         const { reaction } = evaluateSectionReaction(kinematics, wingLengthMeters);
-        const contribution = envelope.ampScale > 1e-6 ? reaction.dot(thrustDirection) : 0;
+        const contribution = patternScale > 1e-6 ? reaction.dot(requiredDirection) : 0;
         traceContributions[i] = contribution;
         peakContribution = Math.max(peakContribution, Math.abs(contribution));
       }
@@ -4482,396 +4427,224 @@ function Widget() {
       climbVelRef.current,
       wingLengthMetersRef.current,
       poseFrequency(flapFreqRef.current),
-      thrustLimitGramsRef.current
+      patternScaleRef.current
     );
-    // Pilot adapter: samples the existing model without changing its kinematics.
-    const pilotMotionCommand = (forward, climb, frequency, length, patternScale = 1) => {
-      if (patternScale >= 1) return Infinity;
-      if (patternScale <= 0) return 0;
-      // Encode travel in the existing amplitude input. This parameter is never
-      // used as the reported thrust: force remains a sampled, uncapped output.
-      const raw = computeThrustLimitEnvelope(forward, climb, frequency, length, Infinity).effectiveThrustGrams;
-      return raw > 0 ? raw * Math.pow(patternScale, 1 / 0.85) : Infinity;
-    };
-    const samplePilotCycle = (forward, climb, frequency, length, peakOnly = false, samples = 64, firstSample = 0, lastSample = samples, patternScale = 1, rigid = false, sweepProfile = null) => {
-      const reference = new THREE.Vector3(0, -climb, forward);
-      if (reference.lengthSq() === 0) reference.set(0, -1, 0);
-      reference.normalize();
+    // Pilot adapter: trims the gait so each wing carries its share of the
+    // vehicle and exactly overcomes resistance at the requested speed.
+    const samplePilotCycle = (forward, climb, frequency, length, patternScale, bladeAngleDeg, samples = 64, rigid = false) => {
       const area = computeWingAreaSquareMeters(length);
-      const pressureToGrams = 0.5 * 1.225 * area * 1000 / 9.80665;
-      const pressureToWatts = 0.5 * 1.225 * area;
-      const before = new THREE.Vector3(), after = new THREE.Vector3();
-      const radius = wingSpanRootX + baseWingLength * length, phaseStep = 0.002;
-      const command = pilotMotionCommand(forward, climb, frequency, length, patternScale);
-      let useful = 0, work = 0, peak = 0;
+      const pressureToGrams = 0.5 * 1.225 * area * 1000 / 9.80665, pressureToWatts = 0.5 * 1.225 * area;
       const pivotOffset = wingSpanRootX / sceneUnitsPerMeter, stationRadius = pivotOffset + 0.72 * length;
+      const tipRatio = (pivotOffset + length) / stationRadius;
+      let lift = 0, push = 0, work = 0, peak = 0;
       let firstRate = null, previousRate = 0, swing = 0; // squared angular rates
-      for (let i = firstSample; i < lastSample; i++) {
-        const phase = i / samples * 2 * Math.PI;
-        if (!peakOnly || rigid) {
-          const kin = computeKinematics(phase, 22, forward, climb, frequency, length, command, sweepProfile, rigid ? zeroElasticState : null);
-          const { reaction, airSpeed } = evaluateSectionReaction(kin, length);
-          useful += reaction.dot(reference);
-          const wingSpeed = Math.hypot(kin.wingVelocityX, kin.wingVelocityY, kin.wingVelocityZ);
-          work += Math.max(0, reaction.x * kin.wingVelocityX + reaction.y * kin.wingVelocityY + reaction.z * kin.wingVelocityZ)
-            + 0.015 * airSpeed * wingSpeed * wingSpeed;
-          const rate = (wingSpeed / stationRadius) ** 2;
-          if (firstRate === null) firstRate = rate; else swing += Math.max(0, rate - previousRate);
-          previousRate = rate;
-          if (rigid) {
-            const ratio = radius / (wingSpanRootX + 0.72 * baseWingLength * length);
-            peak = Math.max(peak, Math.hypot(kin.wingVelocityX * ratio,
-              kin.wingVelocityY * ratio + climb, kin.wingVelocityZ * ratio - forward));
-          }
-        } else {
-          const a = computeKinematics(phase - phaseStep, 22, forward, climb, frequency, length, command);
-          before.set(radius, a.tipBendY, a.tipSweepZ).applyQuaternion(a.quat);
-          const b = computeKinematics(phase + phaseStep, 22, forward, climb, frequency, length, command);
-          after.set(radius, b.tipBendY, b.tipSweepZ).applyQuaternion(b.quat);
-          peak = Math.max(peak, computeWingTipAirspeed(before, after, frequency, phaseStep, forward, climb));
-        }
+      for (let i = 0; i < samples; i++) {
+        const kin = computeKinematics(i / samples * 2 * Math.PI, bladeAngleDeg, forward, climb, frequency, length,
+          patternScale, rigid ? zeroElasticState : null);
+        const { reaction, airSpeed } = evaluateSectionReaction(kin, length);
+        lift -= reaction.y; push += reaction.z;
+        const { wingVelocityX: x, wingVelocityY: y, wingVelocityZ: z } = kin, wingSpeed = Math.hypot(x, y, z);
+        work += Math.max(0, reaction.x * x + reaction.y * y + reaction.z * z) + 0.015 * airSpeed * wingSpeed * wingSpeed;
+        const rate = (wingSpeed / stationRadius) ** 2;
+        if (firstRate === null) firstRate = rate; else swing += Math.max(0, rate - previousRate);
+        previousRate = rate;
+        peak = Math.max(peak, Math.hypot(x * tipRatio, y * tipRatio + climb, z * tipRatio - forward));
       }
       // Accelerating the wing costs its kinetic energy each swing; the elastic
       // root returns most of it. Aerodynamic braking gets no recovery credit.
       const inertialPowerWatts = firstRate === null ? 0 : 0.5 * computeWingMassProperties(length, pivotOffset).inertiaKgM2
         * (swing + Math.max(0, firstRate - previousRate)) * frequency * (1 - wingMassModel.springRecovery);
-      return { availableThrustGrams: Math.max(0, useful / samples) * pressureToGrams, inertialPowerWatts,
-        actuatorPowerWatts: Math.max(0, work / samples) * pressureToWatts + inertialPowerWatts, peakTipSpeedMps: peak };
+      return { liftGrams: lift / samples * pressureToGrams, pushGrams: push / samples * pressureToGrams, inertialPowerWatts,
+        actuatorPowerWatts: work / samples * pressureToWatts + inertialPowerWatts, peakTipSpeedMps: peak };
     };
-    function* solveFullPatternPilotControls(forwardInput, climbInput, manualFrequency, length, tipLimit) {
-      const forward = THREE.MathUtils.clamp(Number(forwardInput) || 0, -1, 1);
-      const climb = THREE.MathUtils.clamp(Number(climbInput) || 0, -1, 1);
-      const magnitude = Math.min(1, Math.hypot(forward, climb));
-      const norm = Math.hypot(forward, climb);
-      const dirForward = norm > 0 ? forward / norm : 0, dirClimb = norm > 0 ? climb / norm : 0;
-      const manual = Number.isFinite(manualFrequency);
-      const stopped = { frequencyHz: 0, forwardSpeedMps: 0, climbSpeedMps: 0, peakTipSpeedMps: 0 };
-      if ((!manual && tipLimit <= 0) || (manual && manualFrequency <= 0)) return stopped;
-      // Inputs are power demands, never speed targets. This throttle curve
-      // chooses frequency; the existing gait supplies the resulting air work.
-      const requestedFrequency = manual ? THREE.MathUtils.clamp(manualFrequency, 0, 60)
-        : Math.cbrt(8 ** 3 + (60 ** 3 - 8 ** 3) * magnitude);
-      const solveAtFrequency = function* (frequency) {
-        let speed = 0;
-        if (magnitude > 0) {
-          const reference = samplePilotCycle(dirForward * 1e-6, dirClimb * 1e-6, frequency, length);
-          yield;
-          const powerBudget = reference.actuatorPowerWatts * magnitude;
-          const residual = function* (value) {
-            const vx = dirForward * value, vz = dirClimb * value;
-            const cycle = samplePilotCycle(vx, vz, frequency, length);
-            yield;
-            // The legacy resistance curve is evaluated at its fixed 8 Hz
-            // reference so changing flap frequency does not change resistance.
-            const resistance = computeThrustLimitEnvelope(vx, vz, 8, length, Infinity).effectiveThrustGrams;
-            const powerLimitedForce = powerBudget * 1000 / (9.80665 * Math.max(value, 1e-6));
-            return Math.min(cycle.availableThrustGrams * magnitude, powerLimitedForce) - resistance;
-          };
-          let low = 0, high = 1;
-          while ((yield* residual(high)) > 0 && high < 4096) high *= 2;
-          for (let i = 0; i < 14; i++) {
-            const middle = (low + high) / 2;
-            if ((yield* residual(middle)) > 0) low = middle; else high = middle;
-          }
-          speed = (low + high) / 2;
-        }
-        const vx = dirForward * speed, vz = dirClimb * speed;
-        let peak = 0;
-        for (let first = 0; first < 1024; first += 64) {
-          peak = Math.max(peak, samplePilotCycle(vx, vz, frequency, length, true, 1024, first, first + 64).peakTipSpeedMps);
-          yield;
-        }
-        return { frequencyHz: frequency, forwardSpeedMps: vx, climbSpeedMps: vz, peakTipSpeedMps: peak };
-      };
-      let point = yield* solveAtFrequency(requestedFrequency);
-      if (manual || point.peakTipSpeedMps <= tipLimit * 0.99) return point;
-      const minimum = yield* solveAtFrequency(2);
-      if (minimum.peakTipSpeedMps > tipLimit * 0.99) return stopped;
-      let low = 2, high = requestedFrequency, best = minimum;
-      for (let i = 0; i < 9; i++) {
-        const middle = (low + high) / 2, candidate = yield* solveAtFrequency(middle);
-        if (candidate.peakTipSpeedMps <= tipLimit * 0.99) { low = middle; best = candidate; }
-        else high = middle;
-      }
-      return best;
-    }
     const computePilotResistance = (forward, climb, length) =>
       computeThrustLimitEnvelope(forward, climb, 8, length, Infinity).effectiveThrustGrams;
-    const pilotPointCache = new Map(), pilotPowerReferenceCache = new Map();
-    function* solvePilotOperatingPoint(dirForward, dirClimb, demand, length, frequency, patternScale, rigid = false, speedLimit = 340, slow = false) {
-      const key = JSON.stringify([dirForward, dirClimb, demand, length, frequency, patternScale, rigid, speedLimit, slow]);
-      if (pilotPointCache.has(key)) { yield; return pilotPointCache.get(key); }
-      const remember = point => {
-        if (pilotPointCache.size >= 2048) pilotPointCache.delete(pilotPointCache.keys().next().value);
-        pilotPointCache.set(key, point);
-        return point;
+    // Air-relative speed of the flexing tip at one phase of a flight point.
+    const samplePilotPeak = (point, length, phase) => {
+      const step = 0.002, radius = wingSpanRootX + baseWingLength * length;
+      const at = p => {
+        const kin = computeKinematics(p, point.bladeAngleDeg ?? 45, point.forwardSpeedMps, point.climbSpeedMps,
+          Math.max(0.5, point.frequencyHz), length, point.patternScale ?? 1);
+        return new THREE.Vector3(radius, kin.tipBendY, kin.tipSweepZ).applyQuaternion(kin.quat);
       };
-      const samples = rigid ? 24 : 128;
-      let profile = null;
-      const evaluate = function* (speed) {
-        const cycle = samplePilotCycle(dirForward * speed, dirClimb * speed, frequency, length,
-          false, samples, 0, samples, patternScale, rigid, profile);
-        yield;
-        const thrust = computePilotResistance(dirForward * speed, dirClimb * speed, length);
-        return { speedMps: speed, ...cycle, directionalThrustGrams: thrust,
-          residual: demand * cycle.availableThrustGrams - thrust };
-      };
-      // The hover stroke is attenuated at low speed, so one setting can have a
-      // slow equilibrium as well as a fast one. Scan down from the speed limit
-      // to bracket the fastest, or up from rest for the slowest; never mix them.
-      // Air-relative tip speed cannot stay below flight speed over a full cycle.
-      const scan = function* () {
-        if (slow) {
-          let below = null;
-          for (let speed = 0.05; speed < speedLimit; speed *= 1.4) {
-            const point = yield* evaluate(speed);
-            if (point.residual > 0) below = point; else if (below) return [below, point];
-          }
-          return null;
-        }
-        let above = yield* evaluate(speedLimit);
-        if (above.residual > 0) return null;
-        for (let speed = speedLimit * 0.72; speed > 0.05; speed *= 0.72) {
-          const point = yield* evaluate(speed);
-          if (point.residual > 0) return [point, above];
-          above = point;
-        }
-        return null;
-      };
-      const bracket = function* (speed) {
-        let at = yield* evaluate(speed);
-        const up = at.residual > 0;
-        for (let i = 0, step = 0.02; i < 12; i++, step *= 1.6) {
-          if (up && at.speedMps >= speedLimit) return null;
-          const next = yield* evaluate(Math.min(speedLimit, up ? at.speedMps * (1 + step) : at.speedMps / (1 + step)));
-          if (next.residual > 0 !== up) return up ? [at, next] : [next, at];
-          at = next;
-        }
-        return null;
-      };
-      const refine = function* ([below, above], tolerance) {
-        let solution = below;
-        for (let i = 0; i < 24; i++) {
-          const low = below.speedMps, high = above.speedMps, denominator = below.residual - above.residual;
-          const secant = denominator > 0 ? (low * -above.residual + high * below.residual) / denominator : (low + high) / 2;
-          solution = yield* evaluate(THREE.MathUtils.clamp(secant, low + (high - low) * 0.08, high - (high - low) * 0.08));
-          if (Math.abs(solution.residual) <= solution.directionalThrustGrams * tolerance) return solution;
-          if (solution.residual > 0) below = solution; else above = solution;
-        }
-        return null;
-      };
-      let hint = null, range = null;
-      if (rigid) {
-        // Scan with the baseline sweep, then correct with the gait's own sweep.
-        profile = { amplitude: 1 };
-        range = yield* scan();
-        hint = range && (yield* refine(range, 1e-2));
-        if (hint) profile = getSweepProfile(22, dirForward * hint.speedMps, dirClimb * hint.speedMps, frequency, length,
-          pilotMotionCommand(dirForward * hint.speedMps, dirClimb * hint.speedMps, frequency, length, patternScale));
-      } else hint = yield* solvePilotOperatingPoint(dirForward, dirClimb, demand, length, frequency, patternScale, true, speedLimit, slow);
-      range = hint && (yield* bracket(hint.speedMps));
-      const solution = range && (yield* refine(range, rigid ? 1e-3 : 1e-5));
-      if (!solution) return remember(null); // No verified force equilibrium below the limit.
-      const forwardSpeedMps = dirForward * solution.speedMps, climbSpeedMps = dirClimb * solution.speedMps;
-      if (!rigid) {
-        solution.peakTipSpeedMps = samplePilotCycle(forwardSpeedMps, climbSpeedMps, frequency, length,
-          true, 128, 0, 128, patternScale).peakTipSpeedMps;
-        yield;
-      }
-      return remember({ ...solution, frequencyHz: frequency, patternScale, forwardSpeedMps, climbSpeedMps,
-        patternCommandGrams: pilotMotionCommand(forwardSpeedMps, climbSpeedMps, frequency, length, patternScale),
-        validated: false });
-    }
-    function* constrainPilotPattern(dirForward, dirClimb, demand, length, tipLimit, frequency,
-      requestedScale, powerBudget = Infinity, adjust = true, slow = false) {
-      const margin = 1.02;
-      let scale = THREE.MathUtils.clamp(requestedScale, 0.02, 1);
-      for (let attempt = 0; attempt < 40 && scale >= 0.02; attempt++) {
-        const plan = yield* solvePilotOperatingPoint(dirForward, dirClimb, demand, length, frequency, scale, true, tipLimit, slow);
-        // The rigid estimate only rejects points far outside the limits. Peak
-        // elastic tip speed can rise as sweep shrinks, so near the limits every
-        // step down is tested; a failed step never implies smaller ones fail.
-        const excess = !plan ? 1 : Math.max(plan.peakTipSpeedMps / (tipLimit * 1.15), Math.cbrt(plan.actuatorPowerWatts / (powerBudget * 1.12)));
-        if (plan && excess <= 1) {
-          let point = yield* solvePilotOperatingPoint(dirForward, dirClimb, demand, length, frequency, scale, false, tipLimit, slow);
-          if (point && point.actuatorPowerWatts <= powerBudget * 0.99 && point.peakTipSpeedMps * margin <= tipLimit) {
-            let peak = point.peakTipSpeedMps;
-            for (let first = 0; first < 1024 && peak * margin <= tipLimit; first += 64) {
-              peak = Math.max(peak, samplePilotCycle(point.forwardSpeedMps, point.climbSpeedMps, frequency, length,
-                true, 1024, first, first + 64, scale).peakTipSpeedMps);
-              yield;
-            }
-            if (peak * margin <= tipLimit) {
-              point = { ...point, peakTipSpeedMps: peak, validated: true, slow };
-              rememberPilotPoint(dirForward, dirClimb, length, tipLimit, point);
-              return point;
-            }
-          }
-        }
-        if (!adjust) return null;
-        scale *= excess > 1 ? THREE.MathUtils.clamp(1 / excess, 0.5, 0.97) : attempt < 12 ? 0.97 : 0.9;
-      }
-      return null;
-    }
-    // Thrust plateaus at fixed tip speed, so trade a little for lower power:
-    // halving power is worth about 13% thrust. One scalar keeps this transitive.
-    const pilotPointScore = (thrustGrams, powerWatts) => thrustGrams > 0
-      ? Math.log(thrustGrams) - 0.2 * Math.log(Math.max(1e-9, powerWatts)) : -Infinity;
-    const isBetterPilotPoint = (candidate, incumbent) => !!candidate && (!incumbent
-      || pilotPointScore(candidate.directionalThrustGrams, candidate.actuatorPowerWatts)
-        > pilotPointScore(incumbent.directionalThrustGrams, incumbent.actuatorPowerWatts) + 1e-5);
-    function* getPilotPowerReference(length, tipLimit) {
-      const key = JSON.stringify([length, tipLimit]);
-      if (pilotPowerReferenceCache.has(key)) { yield; return pilotPowerReferenceCache.get(key); }
-      const hover = yield* solveFullPatternPilotControls(0, 0, null, length, tipLimit);
-      const hoverPower = hover.frequencyHz > 0 ? samplePilotCycle(0, 0, hover.frequencyHz, length).actuatorPowerWatts : 0;
-      yield;
-      let strongest = null;
-      const points = [];
-      for (const frequency of [2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 60]) {
-        const point = (yield* constrainPilotPattern(1, 0, 1, length, tipLimit, frequency, 1))
-          ?? (yield* constrainPilotPattern(1, 0, 1, length, tipLimit, frequency, 1, Infinity, true, true));
-        if (point) { points.push(point); if (isBetterPilotPoint(point, strongest)) strongest = point; }
-      }
-      // Full power is what the best forward point needs, not the costliest one.
-      const reference = { hoverWatts: hoverPower, maximumWatts: Math.max(hoverPower, (strongest?.actuatorPowerWatts ?? 0) / 0.985), points };
-      if (pilotPowerReferenceCache.size >= 24) pilotPowerReferenceCache.delete(pilotPowerReferenceCache.keys().next().value);
-      pilotPowerReferenceCache.set(key, reference);
-      return reference;
-    }
-    const pilotCurveKey = (forward, climb, length, tipLimit) => JSON.stringify([forward, climb, length, tipLimit]);
-    const pilotCurveCache = new Map(), pilotValidatedCache = new Map();
-    const rememberPilotPoint = (forward, climb, length, tipLimit, point) => {
-      const key = pilotCurveKey(forward, climb, length, tipLimit), points = pilotValidatedCache.get(key) || [];
-      if (!points.some(p => p.frequencyHz === point.frequencyHz && p.patternScale === point.patternScale && p.slow === point.slow)) points.push(point);
-      if (points.length > 96) points.shift();
-      if (pilotValidatedCache.size >= 24 && !pilotValidatedCache.has(key)) pilotValidatedCache.delete(pilotValidatedCache.keys().next().value);
-      pilotValidatedCache.set(key, points);
+      return computeWingTipAirspeed(at(phase - step), at(phase + step), point.frequencyHz, step, point.forwardSpeedMps, point.climbSpeedMps);
     };
-    function* getPilotThrustCurve(dirForward, dirClimb, length, tipLimit) {
-      const key = pilotCurveKey(dirForward, dirClimb, length, tipLimit);
-      let curve = pilotCurveCache.get(key);
-      if (!curve) {
-        curve = { points: new Map(), completed: new Set(), complete: false };
-        if (pilotCurveCache.size >= 12) pilotCurveCache.delete(pilotCurveCache.keys().next().value);
-        pilotCurveCache.set(key, curve);
-      }
-      if (curve.complete) { yield; return [...curve.points.values()]; }
-      // Rigid force equilibria do not depend on throttle. Power demand selects
-      // a point on these curves, so slider edits reuse the work. Points just
-      // past the tip limit are kept to locate the feasible boundary.
-      for (const frequency of [2, 2.5, 3, 4, 5, 6, 8, 10, 13, 17, 22, 28, 36, 46, 60]) {
-        if (curve.completed.has(frequency)) continue;
-        // The slow branch matters only where the fast one breaks the tip limit.
-        let fastDone = false;
-        for (const scale of [0.13, 0.19, 0.26, 0.35, 0.45, 0.57, 0.7, 0.85, 1]) {
-          const fast = fastDone ? null : yield* solvePilotOperatingPoint(dirForward, dirClimb, 1, length, frequency, scale, true, tipLimit);
-          if (fast) {
-            curve.points.set(`${frequency}:${scale}`, { ...fast, slow: false });
-            fastDone = fast.peakTipSpeedMps > tipLimit * 1.15;
-            if (fast.peakTipSpeedMps <= tipLimit) continue;
-          }
-          const slow = yield* solvePilotOperatingPoint(dirForward, dirClimb, 1, length, frequency, scale, true, tipLimit, true);
-          if (slow && !(fast && slow.speedMps > fast.speedMps * 0.98)) curve.points.set(`${frequency}:${scale}:slow`, { ...slow, slow: true });
-          if (fastDone && !(slow?.peakTipSpeedMps <= tipLimit * 1.15)) break;
+    // Two trims, two balances: stroke strength (frequency, or pattern size when
+    // frequency is fixed) sets force size; blade angle splits lift and thrust.
+    function* trimPilotGait(forward, climb, length, wingLoad, tipLimit, manualFrequency = null, rigidOnly = false) {
+      const required = computeRequiredReaction(forward, climb, length, wingLoad);
+      const lift = -required.yGrams, push = required.zGrams, size = lift * lift + push * push;
+      // Keep the wing loaded: a faster descent would need it to push downward.
+      if (lift < 0.25 * -computeRequiredReaction(0, 0, length, wingLoad).yGrams) return null;
+      const manual = manualFrequency !== null, minimum = manual ? 0.02 : 2, maximum = manual ? 1 : 60;
+      const evaluate = (strength, angle, rigid = true, samples = 64) => {
+        const frequencyHz = manual ? manualFrequency : strength, patternScale = manual ? strength : 1;
+        const cycle = samplePilotCycle(forward, climb, frequencyHz, length, patternScale, angle, samples, rigid);
+        return { ...cycle, frequencyHz, patternScale, bladeAngleDeg: angle, strength,
+          along: (cycle.liftGrams * lift + cycle.pushGrams * push) / size - 1,
+          across: (cycle.pushGrams * lift - cycle.liftGrams * push) / size };
+      };
+      let guess = Math.sqrt(minimum * maximum);
+      const matchSize = function* (angle) {
+        let low = minimum, high = maximum, strength = guess, below = null, above = null, side = 0;
+        for (let i = 0; i < 24 && high / low > 1.0005; i++) {
+          const point = evaluate(strength, angle);
+          yield;
+          if (Math.abs(point.along) < 1e-3) { guess = strength; return point; }
+          if (point.along > 0) { high = strength; above = point.along; if (side > 0 && below !== null) below /= 2; side = 1; }
+          else { low = strength; below = point.along; if (side < 0 && above !== null) above /= 2; side = -1; }
+          if (low === maximum) return null;
+          // Interpolate once the answer is bracketed (Illinois false position).
+          if (below !== null && above !== null) { strength = low + (high - low) * below / (below - above); continue; }
+          const next = strength / Math.sqrt(Math.max(0.02, point.along + 1));
+          // Halve every third step: small sweeps change force too little to extrapolate.
+          strength = i % 3 !== 2 && next > low && next < high ? next
+            : next >= maximum && high === maximum ? maximum : Math.sqrt(low * high);
         }
-        curve.completed.add(frequency);
+        return null;
+      };
+      let steep = null, shallow = null, gap = null;
+      for (const angle of [85, 72, 60, 50, 42, 35, 29, 24, 20, 16, 12, 8]) {
+        const point = yield* matchSize(angle);
+        if (point && point.across >= 0 && steep) { shallow = point; break; }
+        if (point && point.across < 0) { steep = point; gap = null; }
+        else if (!point && steep && gap === null) gap = angle;
       }
-      curve.complete = true;
-      return [...curve.points.values()];
+      // The next angle may be too shallow to lift at any strength while the
+      // balance lies just before it, so search inside that gap as well.
+      for (let i = 0; i < 6 && !shallow && gap !== null; i++) {
+        const point = yield* matchSize((steep.bladeAngleDeg + gap) / 2);
+        if (!point) gap = (steep.bladeAngleDeg + gap) / 2; else if (point.across < 0) steep = point; else shallow = point;
+      }
+      if (!shallow) return null;
+      let solution = shallow;
+      for (let i = 0; i < 16 && Math.abs(solution.across) > 1e-3; i++) {
+        const t = THREE.MathUtils.clamp(-steep.across / (shallow.across - steep.across), 0.1, 0.9);
+        solution = yield* matchSize(steep.bladeAngleDeg + t * (shallow.bladeAngleDeg - steep.bladeAngleDeg));
+        if (!solution) return null;
+        if (solution.across < 0) steep = solution; else shallow = solution;
+      }
+      if (Math.abs(solution.across) > 0.01 || (!manual && solution.peakTipSpeedMps * 1.03 > tipLimit)) return null;
+      if (rigidOnly) return solution;
+      // Correct for the flexing wing with the rigid model's local slopes.
+      const step = 0.01, s = evaluate(solution.strength * (1 + step), solution.bladeAngleDeg);
+      const a = evaluate(solution.strength, solution.bladeAngleDeg * (1 + step));
+      const m = [(s.along - solution.along) / step, (a.along - solution.along) / step,
+        (s.across - solution.across) / step, (a.across - solution.across) / step];
+      // Update those slopes from each step (Broyden), since flexing changes
+      // them at high frequency; keep the best balance found.
+      let { strength, bladeAngleDeg } = solution, point = null, last = null;
+      const error = p => Math.hypot(p.along, p.across);
+      for (let i = 0; i < 16; i++) {
+        const next = evaluate(strength, bladeAngleDeg, false, 128);
+        yield;
+        if (last) {
+          const dx = Math.log(next.strength / last.strength), dy = Math.log(next.bladeAngleDeg / last.bladeAngleDeg), size = dx * dx + dy * dy;
+          if (size < 1e-14) break;
+          const u = (next.along - last.along - m[0] * dx - m[1] * dy) / size, v = (next.across - last.across - m[2] * dx - m[3] * dy) / size;
+          m[0] += u * dx; m[1] += u * dy; m[2] += v * dx; m[3] += v * dy;
+        }
+        last = next;
+        if (!point || error(next) < error(point)) point = next;
+        if (error(point) < 1e-3) break;
+        const determinant = m[0] * m[3] - m[1] * m[2];
+        if (Math.abs(determinant) < 1e-9) break;
+        const limit = value => THREE.MathUtils.clamp(value, -0.2, 0.2);
+        strength = THREE.MathUtils.clamp(strength * Math.exp(-limit((m[3] * next.along - m[1] * next.across) / determinant)), minimum, maximum);
+        bladeAngleDeg = THREE.MathUtils.clamp(bladeAngleDeg * Math.exp(-limit((m[0] * next.across - m[2] * next.along) / determinant)), 4, 85);
+      }
+      if (Math.hypot(point.along, point.across) > 5e-3) return null;
+      point = { ...point, forwardSpeedMps: forward, climbSpeedMps: climb };
+      for (let i = 0; i < 1024; i++) {
+        point.peakTipSpeedMps = Math.max(point.peakTipSpeedMps, samplePilotPeak(point, length, i / 1024 * 2 * Math.PI));
+        if (!manual && point.peakTipSpeedMps * 1.02 > tipLimit) return null;
+        if (i % 64 === 63) yield;
+      }
+      return point;
     }
-    function* warmPilotPowerCurves(length, tipLimit) {
+    const pilotLoadCache = new Map(), pilotTopSpeedCache = new Map();
+    // Share of the wings' hover load that can be carried inside the tip-speed limit.
+    function* getPilotLoadFraction(length, tipLimit) {
+      const key = JSON.stringify([length, tipLimit]);
+      if (pilotLoadCache.has(key)) return pilotLoadCache.get(key);
+      let low = 0, high = 1;
+      if (yield* trimPilotGait(0, 0, length, 1, tipLimit)) low = 1;
+      else for (let i = 0; i < 9; i++) {
+        const middle = low > 0 ? (low + high) / 2 : high / 2;
+        if (yield* trimPilotGait(0, 0, length, middle, tipLimit)) low = middle; else high = middle;
+      }
+      if (low < 1) low *= 0.7; // Leave tip speed in reserve for maneuvering.
+      if (pilotLoadCache.size >= 24) pilotLoadCache.delete(pilotLoadCache.keys().next().value);
+      pilotLoadCache.set(key, low);
+      return low;
+    }
+    // Fastest balanced flight in one direction inside the tip-speed limit.
+    function* getPilotTopSpeed(dirForward, dirClimb, length, tipLimit) {
+      const key = JSON.stringify([dirForward, dirClimb, length, tipLimit]);
+      if (pilotTopSpeedCache.has(key)) return pilotTopSpeedCache.get(key);
+      const load = yield* getPilotLoadFraction(length, tipLimit);
+      const flies = speed => trimPilotGait(dirForward * speed, dirClimb * speed, length, load, tipLimit, null, true);
+      let low = 0, high = 5;
+      if (load > 0) {
+        while (high < 160 && (yield* flies(high))) { low = high; high += 5; }
+        for (let i = 0; i < 6; i++) {
+          const middle = (low + high) / 2;
+          if (yield* flies(middle)) low = middle; else high = middle;
+        }
+        // The flexing wing can be slightly faster at the tip than the rigid one.
+        while (low > 0.1 && !(yield* trimPilotGait(dirForward * low, dirClimb * low, length, load, tipLimit))) low *= 0.985;
+      }
+      if (pilotTopSpeedCache.size >= 48) pilotTopSpeedCache.delete(pilotTopSpeedCache.keys().next().value);
+      pilotTopSpeedCache.set(key, low);
+      return low;
+    }
+    function* warmPilotLimits(length, tipLimit) {
       if (tipLimit <= 0) return;
-      yield* getPilotPowerReference(length, tipLimit);
       for (const [forward, climb] of [[1, 0], [0, 1], [0, -1]]) {
-        yield* getPilotThrustCurve(forward, climb, length, tipLimit);
+        yield* getPilotTopSpeed(forward, climb, length, tipLimit);
         yield { cacheReady: true };
       }
     }
-    function* computePilotControls(forwardInput, climbInput, manualFrequency, length, tipLimit) {
-      const forward = THREE.MathUtils.clamp(Number(forwardInput) || 0, -1, 1);
-      const climb = THREE.MathUtils.clamp(Number(climbInput) || 0, -1, 1);
-      const norm = Math.hypot(forward, climb), demand = Math.min(1, norm);
-      if (demand === 0 || Number.isFinite(manualFrequency) || tipLimit <= 0) {
-        const point = yield* solveFullPatternPilotControls(forward, climb, manualFrequency, length, tipLimit);
-        const cycle = point.frequencyHz > 0 ? samplePilotCycle(point.forwardSpeedMps, point.climbSpeedMps, point.frequencyHz, length) : { actuatorPowerWatts: 0, availableThrustGrams: 0 };
-        yield;
-        return { ...point, patternScale: 1, patternCommandGrams: Infinity,
-          directionalThrustGrams: computePilotResistance(point.forwardSpeedMps, point.climbSpeedMps, length),
-          actuatorPowerWatts: cycle.actuatorPowerWatts, availableThrustGrams: cycle.availableThrustGrams,
-          requestedPowerWatts: Number.isFinite(manualFrequency) ? null : cycle.actuatorPowerWatts, thrustCurve: [] };
-      }
-      const dirForward = Math.abs(forward) / norm, dirClimb = climb / norm;
-      const reference = yield* getPilotPowerReference(length, tipLimit);
-      const powerBudget = reference.hoverWatts + demand * (reference.maximumWatts - reference.hoverWatts);
-      const publishable = point => ({ ...point, forwardSpeedMps: point.forwardSpeedMps * (forward < 0 ? -1 : 1),
-        requestedPowerWatts: powerBudget, powerDemand: demand });
-      let best = null;
-      const archived = pilotValidatedCache.get(pilotCurveKey(dirForward, dirClimb, length, tipLimit)) || [];
-      for (const point of archived) if (point.actuatorPowerWatts <= powerBudget * 0.99 && point.peakTipSpeedMps * 1.02 <= tipLimit && isBetterPilotPoint(point, best)) best = point;
-      if (best) yield { point: publishable(best) }; // Immediate, already-verified response to a warm slider edit.
-      const curve = yield* getPilotThrustCurve(dirForward, dirClimb, length, tipLimit);
-      const seeds = [];
-      const powerLimit = powerBudget * 0.985, planTipLimit = tipLimit / 1.02;
-      for (const frequency of new Set(curve.map(point => point.frequencyHz))) for (const slow of [false, true]) {
-        const points = curve.filter(point => point.frequencyHz === frequency && point.slow === slow).sort((a, b) => a.patternScale - b.patternScale);
-        const feasible = point => point.actuatorPowerWatts <= powerLimit && point.peakTipSpeedMps <= planTipLimit;
-        let scale = 0, score = -Infinity;
-        points.forEach((low, i) => {
-          if (!feasible(low)) return;
-          const lowScore = pilotPointScore(low.directionalThrustGrams, low.actuatorPowerWatts);
-          if (lowScore > score) { score = lowScore; scale = low.patternScale; }
-          const high = points[i + 1];
-          if (!high || feasible(high)) return;
-          // Interpolate to the first active power or tip-speed boundary.
-          const fraction = (from, to, limit) => to > limit && from > 0 ? Math.log(limit / from) / Math.log(to / from) : 1;
-          const t = Math.min(fraction(low.actuatorPowerWatts, high.actuatorPowerWatts, powerLimit),
-            fraction(low.peakTipSpeedMps, high.peakTipSpeedMps, planTipLimit));
-          const between = key => low[key] + t * (high[key] - low[key]);
-          const estimate = pilotPointScore(between("directionalThrustGrams"), between("actuatorPowerWatts"));
-          if (estimate > score) { score = estimate; scale = low.patternScale * Math.pow(high.patternScale / low.patternScale, t); }
-        });
-        if (scale > 0) seeds.push({ frequencyHz: frequency, patternScale: scale, score, slow });
-      }
-      seeds.sort((a, b) => b.score - a.score);
-      const validated = [];
-      // Throttle changes power only; the curve's aerodynamic force is not
-      // multiplied by throttle a second time.
-      const tryPoint = function* (frequency, scale, slow, adjust = true) {
-        const point = yield* constrainPilotPattern(dirForward, dirClimb, 1, length, tipLimit, frequency, scale, powerBudget, adjust, slow);
-        if (point) validated.push(point);
-        if (!isBetterPilotPoint(point, best)) return false;
-        best = point;
-        return true;
-      };
-      for (const seed of seeds.slice(0, 4))
-        if (yield* tryPoint(seed.frequencyHz, seed.patternScale * 1.04, seed.slow)) yield { point: publishable(best) };
-      // Refine frequency and sweep together around the best verified point.
-      if (best) for (const ratio of [1.12, 1.05, 1.02]) for (const step of [ratio, 1 / ratio]) {
-        const frequency = THREE.MathUtils.clamp(Math.round(best.frequencyHz * step * 10) / 10, 2, 60);
-        if (frequency !== best.frequencyHz && (yield* tryPoint(frequency,
-          best.patternScale * Math.max(1, best.frequencyHz / frequency) * 1.03, best.slow))) yield { point: publishable(best) };
-      }
-      if (best) {
-        let low = best.patternScale, high = Math.min(1, low * 1.03);
-        const frequency = best.frequencyHz;
-        for (let i = 0; i < 3 && high - low > 1e-4; i++) {
-          const scale = (low + high) / 2;
-          if (yield* tryPoint(frequency, scale, best.slow, false)) low = scale; else high = scale;
+    function* computePilotControls(forward, climb, manualFrequency, length, tipLimit) {
+      const manual = Number.isFinite(manualFrequency), norm = Math.hypot(forward, climb), demand = Math.min(1, norm);
+      const stopped = { frequencyHz: 0, forwardSpeedMps: 0, climbSpeedMps: 0, peakTipSpeedMps: 0, patternScale: 1, bladeAngleDeg: 45,
+        loadFraction: hoverAssistKg / vehicleModel.maxTakeoffKg, jetTiltDeg: 0, jatoKg: vehicleModel.jatoThrustKg, liftGrams: 0, directionalThrustGrams: 0, actuatorPowerWatts: 0, topSpeedMps: 0, validated: true };
+      if (manual ? manualFrequency <= 0 : tipLimit <= 0) return stopped;
+      const dirForward = norm > 0 ? forward / norm : 0, dirClimb = norm > 0 ? climb / norm : 0;
+      const limit = manual ? 340 : tipLimit;
+      const topSpeedMps = norm > 0 ? yield* getPilotTopSpeed(dirForward, dirClimb, length, limit) : 0;
+      let load = manual ? 1 : yield* getPilotLoadFraction(length, limit), speed = demand * topSpeedMps;
+      if (load <= 0) return stopped;
+      const trim = fraction => trimPilotGait(dirForward * speed, dirClimb * speed, length, fraction, limit, manual ? manualFrequency : null);
+      let point = yield* trim(load);
+      // A fixed frequency may be too slow to carry the vehicle: keep what load
+      // it can at this speed, slowing down only when it cannot balance at all.
+      for (let attempt = 0; !point && attempt < 14; attempt++) {
+        if (!manual) speed *= 0.985;
+        else {
+          let low = 0, high = 1;
+          for (let i = 0; i < 7; i++) {
+            const middle = low > 0 ? (low + high) / 2 : high / 3, candidate = yield* trim(middle);
+            if (candidate) { low = middle; point = candidate; load = middle; } else high = middle;
+          }
+          if (!point) speed = attempt < 12 ? speed * 0.7 : 0;
         }
+        if (!manual) point = yield* trim(load);
       }
-      if (!best) return { frequencyHz: 0, forwardSpeedMps: 0, climbSpeedMps: 0, patternScale: 1,
-        patternCommandGrams: Infinity, peakTipSpeedMps: 0, directionalThrustGrams: 0,
-        actuatorPowerWatts: 0, availableThrustGrams: 0, requestedPowerWatts: powerBudget, thrustCurve: [] };
-      const summarize = point => ({ frequencyHz: point.frequencyHz, patternScale: point.patternScale,
-        speedMps: point.speedMps, thrustGrams: point.directionalThrustGrams,
-        powerWatts: point.actuatorPowerWatts, peakTipSpeedMps: point.peakTipSpeedMps, validated: point.validated });
-      return { ...publishable(best), thrustCurve: [...curve.map(summarize), ...validated.map(summarize)] };
+      if (!point) return manual ? { ...stopped, frequencyHz: manualFrequency, validated: false } : stopped;
+      const { frequencyHz, patternScale, bladeAngleDeg, liftGrams, actuatorPowerWatts, inertialPowerWatts, peakTipSpeedMps,
+        forwardSpeedMps, climbSpeedMps } = point;
+      const jets = computeJetAssist(forwardSpeedMps, climbSpeedMps, length), assistShare = hoverAssistKg / vehicleModel.maxTakeoffKg;
+      return { frequencyHz, forwardSpeedMps, climbSpeedMps, peakTipSpeedMps, patternScale, bladeAngleDeg, liftGrams,
+        loadFraction: assistShare + load * (1 - assistShare), jatoKg: computeJatoKg(forwardSpeedMps, climbSpeedMps), jetTiltDeg: Math.atan2(jets.forwardGrams, jets.upGrams) * 180 / Math.PI,
+        directionalThrustGrams: computePilotResistance(forwardSpeedMps, climbSpeedMps, length),
+        actuatorPowerWatts, inertialPowerWatts, topSpeedMps, validated: true };
     }
-    const PILOT_CURVE_CACHE_SCHEMA = 1;
+    const PILOT_CACHE_SCHEMA = 3;
     const pilotSolutionCache = new Map();
     const mirrorPilotPoint = (point, reverse) => reverse
-      ? { ...point, forwardSpeedMps: point.forwardSpeedMps === 0 ? 0 : -point.forwardSpeedMps } : point;
+      ? { ...point, forwardSpeedMps: point.forwardSpeedMps === 0 ? 0 : -point.forwardSpeedMps,
+        jetTiltDeg: point.jetTiltDeg === 0 ? 0 : -point.jetTiltDeg } : point;
     function* solvePilotControls(forwardInput, climbInput, manualFrequency, length, tipLimit) {
       const reverse = Number(forwardInput) < 0;
       const inputs = [Math.abs(THREE.MathUtils.clamp(Number(forwardInput) || 0, -1, 1)),
@@ -4879,81 +4652,36 @@ function Widget() {
         Number.isFinite(manualFrequency) ? manualFrequency : null, length, tipLimit];
       const key = JSON.stringify(inputs);
       if (pilotSolutionCache.has(key)) { yield; return mirrorPilotPoint(pilotSolutionCache.get(key), reverse); }
-      const job = computePilotControls(...inputs);
-      let step;
-      while (!(step = job.next()).done) {
-        if (step.value?.point) yield { point: mirrorPilotPoint(step.value.point, reverse) };
-        else yield;
-      }
+      const point = yield* computePilotControls(...inputs);
       if (pilotSolutionCache.size >= 32) pilotSolutionCache.delete(pilotSolutionCache.keys().next().value);
-      pilotSolutionCache.set(key, step.value);
-      return mirrorPilotPoint(step.value, reverse);
+      pilotSolutionCache.set(key, point);
+      return mirrorPilotPoint(point, reverse);
     }
-    const exportPilotCurveCache = () => ({
-      schema: PILOT_CURVE_CACHE_SCHEMA,
-      references: [...pilotPowerReferenceCache.entries()].slice(-12),
-      curves: [...pilotCurveCache.entries()].filter(([, curve]) => curve.complete).slice(-6)
-        .map(([key, curve]) => [key, [...curve.points.values()]]),
-      validated: [...pilotValidatedCache.entries()].slice(-12),
-      solutions: [...pilotSolutionCache.entries()].slice(-32)
-    });
-    const restorePilotCurveCache = data => {
-      if (!data || data.schema !== PILOT_CURVE_CACHE_SCHEMA) return false;
-      const finite = value => typeof value === "number" && Number.isFinite(value);
-      const configuration = (key, direction) => {
-        try {
-          const values = JSON.parse(key);
-          const length = values[direction ? 2 : 0], limit = values[direction ? 3 : 1];
-          if (!Array.isArray(values) || !finite(length) || length < 1 || length > 10 || !finite(limit) || limit < 0 || limit > 340) return null;
-          if (direction && (!finite(values[0]) || values[0] < 0 || values[0] > 1 || !finite(values[1]) || Math.abs(values[1]) > 1)) return null;
-          return { length, limit };
-        } catch { return null; }
-      };
-      const point = (value, length) => {
-        if (!value || !finite(value.frequencyHz) || value.frequencyHz < 0 || value.frequencyHz > 60
-          || !finite(value.patternScale) || value.patternScale <= 0 || value.patternScale > 1
-          || !finite(value.forwardSpeedMps) || !finite(value.climbSpeedMps)
-          || Math.hypot(value.forwardSpeedMps, value.climbSpeedMps) > 32768
-          || !finite(value.peakTipSpeedMps) || value.peakTipSpeedMps < 0
-          || !finite(value.actuatorPowerWatts) || value.actuatorPowerWatts < 0
-          || !finite(value.directionalThrustGrams) || value.directionalThrustGrams < 0) return null;
-        return { ...value, patternCommandGrams: pilotMotionCommand(value.forwardSpeedMps,
-          value.climbSpeedMps, value.frequencyHz, length, value.patternScale) };
-      };
-      for (const [key, value] of (Array.isArray(data.references) ? data.references : []).slice(-12)) {
-        const config = configuration(key, false);
-        if (!config || !finite(value?.hoverWatts) || value.hoverWatts < 0 || !finite(value.maximumWatts) || value.maximumWatts < value.hoverWatts) continue;
-        const points = (Array.isArray(value.points) ? value.points : []).map(p => point(p, config.length)).filter(Boolean);
-        pilotPowerReferenceCache.set(key, { ...value, points });
-      }
-      for (const [key, values] of (Array.isArray(data.curves) ? data.curves : []).slice(-6)) {
-        const config = configuration(key, true);
-        if (!config || !Array.isArray(values)) continue;
-        const points = values.slice(0, 512).map(p => point(p, config.length)).filter(Boolean);
-        if (!points.length || points.length !== values.length) continue;
-        pilotCurveCache.set(key, { points: new Map(points.map(p => [`${p.frequencyHz}:${p.patternScale}${p.slow ? ":slow" : ""}`, p])),
-          completed: new Set(points.map(p => p.frequencyHz)), complete: true });
-      }
-      for (const [key, values] of (Array.isArray(data.validated) ? data.validated : []).slice(-12)) {
-        const config = configuration(key, true);
-        if (!config || !Array.isArray(values)) continue;
-        const points = values.slice(-96).map(p => point(p, config.length)).filter(p => p?.validated && p.peakTipSpeedMps <= config.limit);
-        if (points.length) pilotValidatedCache.set(key, points);
-      }
-      for (const [key, value] of (Array.isArray(data.solutions) ? data.solutions : []).slice(-32)) {
-        let inputs;
-        try { inputs = JSON.parse(key); } catch { continue; }
-        if (!Array.isArray(inputs) || inputs.length !== 5 || !finite(inputs[0]) || inputs[0] < 0 || inputs[0] > 1
-          || !finite(inputs[1]) || Math.abs(inputs[1]) > 1 || (inputs[2] !== null && (!finite(inputs[2]) || inputs[2] < 0 || inputs[2] > 60))
-          || !finite(inputs[3]) || inputs[3] < 1 || inputs[3] > 10 || !finite(inputs[4]) || inputs[4] < 0 || inputs[4] > 340) continue;
-        const restored = point(value, inputs[3]);
-        if (!restored || (inputs[2] === null && restored.peakTipSpeedMps > inputs[4])
-          || (finite(restored.requestedPowerWatts) && restored.actuatorPowerWatts > restored.requestedPowerWatts)) continue;
-        pilotSolutionCache.set(key, restored);
-      }
-      // The page also restores after every worker solve; keep its copy bounded.
-      for (const [cache, limit] of [[pilotPowerReferenceCache, 24], [pilotCurveCache, 12], [pilotValidatedCache, 24], [pilotSolutionCache, 32]])
+    const exportPilotCache = () => ({ schema: PILOT_CACHE_SCHEMA, loads: [...pilotLoadCache.entries()],
+      topSpeeds: [...pilotTopSpeedCache.entries()], solutions: [...pilotSolutionCache.entries()] });
+    const restorePilotCache = data => {
+      if (!data || data.schema !== PILOT_CACHE_SCHEMA) return false;
+      const within = (value, low, high) => typeof value === "number" && Number.isFinite(value) && value >= low && value <= high;
+      const restore = (cache, entries, limit, valid) => {
+        for (const entry of (Array.isArray(entries) ? entries : []).slice(-limit)) {
+          try {
+            const [key, value] = entry, inputs = JSON.parse(key);
+            if (Array.isArray(inputs) && valid(inputs, value)) cache.set(key, value);
+          } catch { /* Skip damaged entries; they are recomputed. */ }
+        }
         while (cache.size > limit) cache.delete(cache.keys().next().value);
+      };
+      const config = (length, tipLimit) => within(length, 1, 10) && within(tipLimit, 0, 340);
+      restore(pilotLoadCache, data.loads, 24, (i, value) => i.length === 2 && config(...i) && within(value, 0, 1));
+      restore(pilotTopSpeedCache, data.topSpeeds, 48, (i, value) => i.length === 4 && within(i[0], 0, 1) && within(i[1], -1, 1)
+        && config(i[2], i[3]) && within(value, 0, 160));
+      restore(pilotSolutionCache, data.solutions, 32, (i, value) => i.length === 5 && within(i[0], 0, 1) && within(i[1], -1, 1)
+        && (i[2] === null || within(i[2], 0, 60)) && config(i[3], i[4]) && value
+        && within(value.frequencyHz, 0, 60) && within(value.patternScale, 1e-6, 1) && within(value.bladeAngleDeg, 0, 85)
+        && within(value.forwardSpeedMps, 0, 160) && within(value.climbSpeedMps, -160, 160) && within(value.loadFraction, 0, 1) && within(value.jetTiltDeg, 0, 90)
+        && within(value.jatoKg, 0, vehicleModel.jatoThrustKg)
+        && within(value.directionalThrustGrams, 0, 1e9) && within(value.actuatorPowerWatts, 0, 1e12)
+        && within(value.peakTipSpeedMps, 0, i[2] === null ? i[4] : 1e5));
       return true;
     };
     // Three.js r161 formulas for the few math types the solver needs. The worker
@@ -4997,15 +4725,13 @@ function Widget() {
         smoothstep: (x, min, max) => { if (x <= min) return 0; if (x >= max) return 1; x = (x - min) / (max - min); return x * x * (3 - 2 * x); } } };
     };
     const createPilotSolverRunner = (publish, prewarm = true) => {
-      const functions = { computeWingAreaSquareMeters, computeThrustLimitEnvelope, computeKinematics,
+      const functions = { computeWingAreaSquareMeters, computeThrustLimitEnvelope, wingShareGrams, computeJetAssist, computeJatoKg, computeRequiredReaction, computeKinematics,
         computeWingTipAirspeed, createAeroelasticSystem, createAeroelasticStepper,
-        getAeroelasticCycle, sampleAeroelasticCycle, evaluateSectionReaction, getSweepProfile,
-        pilotMotionCommand, samplePilotCycle, solveFullPatternPilotControls, computePilotResistance,
-        solvePilotOperatingPoint, constrainPilotPattern, isBetterPilotPoint, pilotPointScore, computeWingMassProperties, getPilotPowerReference,
-        pilotCurveKey, rememberPilotPoint, getPilotThrustCurve, warmPilotPowerCurves, computePilotControls, mirrorPilotPoint,
-        exportPilotCurveCache, restorePilotCurveCache, solvePilotControls };
+        getAeroelasticCycle, sampleAeroelasticCycle, evaluateSectionReaction, computeWingMassProperties,
+        samplePilotCycle, computePilotResistance, samplePilotPeak, trimPilotGait, getPilotLoadFraction, getPilotTopSpeed,
+        warmPilotLimits, computePilotControls, mirrorPilotPoint, exportPilotCache, restorePilotCache, solvePilotControls };
       const cachePrefix = "dune-ornithopter-drive:power-curves:v1:";
-      const modelSource = JSON.stringify([wingPlanform, wingMassModel, forceReferenceWingAreaSquareMeters, baseWingLength, sceneUnitsPerMeter, wingSpanRootX])
+      const modelSource = JSON.stringify([wingPlanform, wingMassModel, vehicleModel, forceReferenceWingAreaSquareMeters, baseWingLength, sceneUnitsPerMeter, wingSpanRootX])
         + Object.values(functions).map(fn => fn.toString()).join("\n");
       let signature = 2166136261;
       for (let i = 0; i < modelSource.length; i++) signature = Math.imul(signature ^ modelSource.charCodeAt(i), 16777619) >>> 0;
@@ -5016,7 +4742,7 @@ function Widget() {
         lastStored = storage?.getItem(cacheKey) ?? null;
         if (lastStored) {
           const record = JSON.parse(lastStored);
-          if (record.signature === signature && restorePilotCurveCache(record.data)) restoredCache = record.data;
+          if (record.signature === signature && restorePilotCache(record.data)) restoredCache = record.data;
         }
       } catch { restoredCache = null; }
       const flushCache = () => {
@@ -5052,7 +4778,7 @@ function Widget() {
         const started = Date.now();
         for (let chunk = 0; chunk < 64; chunk++) {
           const result = job.next();
-          if (result.done) { job = null; publish(result.value, true); queueCache(exportPilotCurveCache()); return; }
+          if (result.done) { job = null; publish(result.value, true); queueCache(exportPilotCache()); return; }
           if (result.value?.point) publish(result.value.point, false);
           if (Date.now() - started >= 6) break;
         }
@@ -5062,19 +4788,18 @@ function Widget() {
       if (typeof Worker !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
         try {
           const source = `const THREE = (${createPilotMath.toString()})();
-const wingPlanform = ${JSON.stringify(wingPlanform)}, wingMassModel = ${JSON.stringify(wingMassModel)}, forceReferenceWingAreaSquareMeters = ${forceReferenceWingAreaSquareMeters};
+const wingPlanform = ${JSON.stringify(wingPlanform)}, wingMassModel = ${JSON.stringify(wingMassModel)}, vehicleModel = ${JSON.stringify(vehicleModel)}, hoverAssistKg = ${hoverAssistKg}, forceReferenceWingAreaSquareMeters = ${forceReferenceWingAreaSquareMeters};
 const baseWingLength = ${baseWingLength}, sceneUnitsPerMeter = ${sceneUnitsPerMeter}, wingSpanRootX = ${wingSpanRootX};
 const tempQuat = new THREE.Quaternion(), tempEuler = new THREE.Euler();
-const sweepProfileCache = new Map(), aeroelasticCycleCache = new Map();
+const aeroelasticCycleCache = new Map();
 const zeroElasticState = { tipBendY: 0, tipSweepZ: 0, tipTwistRad: 0 };
-const pilotPointCache = new Map(), pilotPowerReferenceCache = new Map();
-const pilotCurveCache = new Map(), pilotValidatedCache = new Map();
-const PILOT_CURVE_CACHE_SCHEMA = 1, pilotSolutionCache = new Map();
+const pilotLoadCache = new Map(), pilotTopSpeedCache = new Map(), pilotSolutionCache = new Map();
+const PILOT_CACHE_SCHEMA = 3;
 ${Object.entries(functions).map(([name, fn]) => `const ${name} = ${fn.toString()};`).join("\n")}
 let job = null, revision = 0, timer = null, inputs = null, warming = false;
 const beginWarm = () => {
   if (!${prewarm} || !inputs || Number.isFinite(inputs[2]) || inputs[4] <= 0) { job = null; return; }
-  warming = true; job = warmPilotPowerCurves(inputs[3], inputs[4]); timer = setTimeout(step, 0);
+  warming = true; job = warmPilotLimits(inputs[3], inputs[4]); timer = setTimeout(step, 0);
 };
 const step = () => {
   timer = null; if (!job) return;
@@ -5085,18 +4810,18 @@ const step = () => {
       job = null;
       if (!warming) {
         self.postMessage({ revision, point: result.value, settled: true });
-        self.postMessage({ cache: exportPilotCurveCache() }); beginWarm();
+        self.postMessage({ cache: exportPilotCache() }); beginWarm();
       }
       return;
     }
     if (!warming && result.value?.point) self.postMessage({ revision, point: result.value.point, settled: false });
-    if (result.value?.cacheReady) self.postMessage({ cache: exportPilotCurveCache() });
+    if (result.value?.cacheReady) self.postMessage({ cache: exportPilotCache() });
     if (Date.now() - started >= 8) break;
   }
   timer = setTimeout(step, 0);
 };
 self.onmessage = ({data}) => {
-  if (data.restore) { restorePilotCurveCache(data.restore); return; }
+  if (data.restore) { restorePilotCache(data.restore); return; }
   if (timer !== null) clearTimeout(timer);
   revision = data.revision; inputs = data.inputs; warming = false;
   job = inputs ? solvePilotControls(...inputs) : null;
@@ -5106,7 +4831,7 @@ self.onmessage = ({data}) => {
           worker = new Worker(url);
           worker.onmessage = ({ data }) => {
             if (!live) return;
-            if (data.cache) { if (restorePilotCurveCache(data.cache)) { restoredCache = data.cache; queueCache(data.cache); } return; }
+            if (data.cache) { if (restorePilotCache(data.cache)) { restoredCache = data.cache; queueCache(data.cache); } return; }
             if (data.revision === revision) publish(data.point, data.settled !== false);
           };
           if (restoredCache) worker.postMessage({ restore: restoredCache });
@@ -5129,10 +4854,10 @@ self.onmessage = ({data}) => {
     // End pilot control adapter.
     let framingInputEpoch = 0, lastPilotInputAt = performance.now(), lastPilotSolutionAt = performance.now();
     let pilotOptimizationSettled = true, lastPilotInputKey = null;
-    let lastPilotPointKey = JSON.stringify([flapFreqRef.current, forwardVelRef.current, climbVelRef.current, thrustLimitGramsRef.current]);
+    let lastPilotPointKey = JSON.stringify([flapFreqRef.current, forwardVelRef.current, climbVelRef.current, patternScaleRef.current, featherPitchRef.current]);
     const pilotSolver = createPilotSolverRunner((point, settled = true) => {
       if (isWingStowedRef.current) return;
-      const key = JSON.stringify([point.frequencyHz, point.forwardSpeedMps, point.climbSpeedMps, point.patternCommandGrams]);
+      const key = JSON.stringify([point.frequencyHz, point.forwardSpeedMps, point.climbSpeedMps, point.patternScale, point.bladeAngleDeg]);
       if (key !== lastPilotPointKey) { lastPilotPointKey = key; lastPilotSolutionAt = performance.now(); }
       pilotOptimizationSettled = settled;
       setFlight(point);
@@ -5144,8 +4869,15 @@ self.onmessage = ({data}) => {
       pilotOptimizationSettled = false; pilotSolver.request(inputs);
     };
     sceneObjectsRef.current.resizeFlight = (flight, from, to) => {
-      const scale = (flight.patternScale ?? 1) * Math.min(1, (wingSpanRootX + baseWingLength * from) / (wingSpanRootX + baseWingLength * to));
-      return { ...flight, patternScale: scale, patternCommandGrams: pilotMotionCommand(flight.forwardSpeedMps, flight.climbSpeedMps, flight.frequencyHz, to, scale) };
+      // Keep tip speed at or below the solved value until the new solve lands.
+      const travel = length => {
+        let peak = 0;
+        for (let i = 0; i < 64; i++) peak = Math.max(peak, samplePilotPeak(flight, length, i / 64 * 2 * Math.PI));
+        return peak;
+      };
+      const before = travel(from), after = travel(to), speed = Math.hypot(flight.forwardSpeedMps, flight.climbSpeedMps);
+      const ratio = before > 0 && after > before ? Math.max(0.02, (before - speed) / (after + speed)) : 1;
+      return { ...flight, patternScale: (flight.patternScale ?? 1) * Math.min(1, ratio * 0.98) };
     };
     sceneObjectsRef.current.cancelPilotFlight = () => { pilotSolver.cancel(); lastPilotInputKey = null; pilotOptimizationSettled = true; };
     // Center and frame the assembly, swept wing and trace only. Airflow may
@@ -5170,7 +4902,7 @@ self.onmessage = ({data}) => {
       let vertex = 0;
       for (let sample = 0; sample < traceSamples; sample++) {
         const kin = computeKinematics(sample / traceSamples * 2 * Math.PI, featherPitchRef.current,
-          forwardVelRef.current, climbVelRef.current, poseFrequency(flapFreqRef.current), length, thrustLimitGramsRef.current);
+          forwardVelRef.current, climbVelRef.current, poseFrequency(flapFreqRef.current), length, patternScaleRef.current);
         for (const section of sections) for (const fraction of [0, 0.5, 1]) {
           const chord = section.chordMeters * sceneUnitsPerMeter;
           const y = wingPlanform.camberFraction * Math.sin(Math.PI * fraction) * chord, z = fraction * chord;
@@ -5187,7 +4919,7 @@ self.onmessage = ({data}) => {
     const updateFramingBounds = (now = performance.now(), force = false) => {
       if (isWingStowedRef.current || wingTransitionRef.current) return;
       const settingsKey = [wingLengthMetersRef.current, flapFreqRef.current,
-        forwardVelRef.current, climbVelRef.current, thrustLimitGramsRef.current].join(":");
+        forwardVelRef.current, climbVelRef.current, patternScaleRef.current, featherPitchRef.current].join(":");
       if (settingsKey !== framingSettingsKey) {
         framingSettingsKey = settingsKey;
         captureSweptWingFraming();
@@ -5292,7 +5024,7 @@ self.onmessage = ({data}) => {
     let lastClimbVel = climbVelRef.current;
     let lastWingLengthMeters = wingLengthMetersRef.current;
     let lastFlapFreq = flapFreqRef.current;
-    let lastThrustLimitGrams = thrustLimitGramsRef.current;
+    let lastPatternScale = patternScaleRef.current;
     const tipWorldPos = new THREE.Vector3();
     const thrustVec = new THREE.Vector3();
     const thrustDir = new THREE.Vector3();
@@ -5375,20 +5107,20 @@ self.onmessage = ({data}) => {
     const tick = (now) => {
       const dt = Math.min((now - lastTime) / 1e3, 0.1);
       lastTime = now;
-      if (Math.abs(featherPitchRef.current - lastFeatherPitch) > 0.01 || Math.abs(forwardVelRef.current - lastForwardVel) > 0.01 || Math.abs(climbVelRef.current - lastClimbVel) > 0.01 || Math.abs(wingLengthMetersRef.current - lastWingLengthMeters) > 1e-3 || Math.abs(flapFreqRef.current - lastFlapFreq) > 0.01 || Math.abs(thrustLimitGramsRef.current - lastThrustLimitGrams) > 0.01) {
+      if (Math.abs(featherPitchRef.current - lastFeatherPitch) > 0.01 || Math.abs(forwardVelRef.current - lastForwardVel) > 0.01 || Math.abs(climbVelRef.current - lastClimbVel) > 0.01 || Math.abs(wingLengthMetersRef.current - lastWingLengthMeters) > 1e-3 || Math.abs(flapFreqRef.current - lastFlapFreq) > 0.01 || Math.abs(patternScaleRef.current - lastPatternScale) > 1e-3) {
         lastFeatherPitch = featherPitchRef.current;
         lastForwardVel = forwardVelRef.current;
         lastClimbVel = climbVelRef.current;
         lastWingLengthMeters = wingLengthMetersRef.current;
         lastFlapFreq = flapFreqRef.current;
-        lastThrustLimitGrams = thrustLimitGramsRef.current;
+        lastPatternScale = patternScaleRef.current;
         rebuildFigure8Trace(
           lastFeatherPitch,
           lastForwardVel,
           lastClimbVel,
           lastWingLengthMeters,
           poseFrequency(lastFlapFreq),
-          lastThrustLimitGrams
+          lastPatternScale
         );
       }
       const realFreq = flapFreqRef.current;
@@ -5404,7 +5136,7 @@ self.onmessage = ({data}) => {
         climbVelRef.current,
         poseFrequency(realFreq),
         wingLengthMetersRef.current,
-        thrustLimitGramsRef.current
+        patternScaleRef.current
       ), now);
       const { strokePhase, strokeRad, sweepRad, pitchRad, quat,
         tipBendY, tipSweepZ, tipTwistRad, powerBlend } = kinematics;
@@ -5458,15 +5190,11 @@ self.onmessage = ({data}) => {
       const vx = forwardVelRef.current;
       const vz = climbVelRef.current;
       const currentWingLengthMeters = wingLengthMetersRef.current;
-      const currentLimitGrams = thrustLimitGramsRef.current;
-      const limitEnvelope = computeThrustLimitEnvelope(
-        vx,
-        vz,
-        realFreq,
-        currentWingLengthMeters,
-        currentLimitGrams
-      );
-      const ampScale = limitEnvelope.ampScale;
+      const currentPatternScale = patternScaleRef.current;
+      const ampScale = THREE.MathUtils.clamp(currentPatternScale, 0, 1);
+      // Read the blade force before other samples reuse this quaternion.
+      const aeroForceGrams = evaluateSectionReaction(kinematics, currentWingLengthMeters).reaction.length()
+        * 0.5 * 1.225 * computeWingAreaSquareMeters(currentWingLengthMeters) * 1000 / 9.80665;
       if (airflowGroup.visible) {
         const { minSpeed: minAirflowSpeed, maxSpeed: maxAirflowSpeed } = updateAirflowMesh(
           kinematics, vx, vz, realFreq, currentWingLengthMeters, ampScale, flowScroll,
@@ -5590,7 +5318,7 @@ self.onmessage = ({data}) => {
         vz,
         poseFrequency(realFreq),
         currentWingLengthMeters,
-        currentLimitGrams
+        currentPatternScale
       );
       // Each kinematics call reuses its quaternion; capture this position
       // before evaluating the next phase so both samples keep their own pose.
@@ -5603,7 +5331,7 @@ self.onmessage = ({data}) => {
         vz,
         poseFrequency(realFreq),
         currentWingLengthMeters,
-        currentLimitGrams
+        currentPatternScale
       );
       tipSpeedAfter.set(wingSpanRootX + baseWingLength * currentWingLengthMeters,
         kinNext.tipBendY, kinNext.tipSweepZ).applyQuaternion(kinNext.quat);
@@ -5619,26 +5347,7 @@ self.onmessage = ({data}) => {
       const angularAccelMag = Math.hypot(strokeAccel, sweepAccel);
       const angularVelSq = strokeVel * strokeVel + sweepVel * sweepVel;
       const inertialForceGrams = (angularAccelMag * elasticReversalRecovery * 34e-4 + angularVelSq * 85e-5) * spanInertiaFactor;
-      const rAero = 0.54 * Math.pow(currentWingLengthMeters, 0.64);
-      const vFlapZ = strokeVel * rAero * 0.35;
-      const vSweepY = sweepVel * rAero * 0.27;
-      const relAirNormal = vFlapZ + vz * 1.15;
-      const relAirChord = Math.abs(vSweepY) + Math.abs(vx) * 1.25 + 0.55;
-      const instAirspeedSq = relAirNormal * relAirNormal + relAirChord * relAirChord;
-      const isPowerStroke = powerBlend > 0.5;
-      const effCoeff = THREE.MathUtils.lerp(
-        0.16,
-        // Low-drag feathered recovery stroke profile coefficient
-        0.95 + 0.42 * Math.abs(Math.sin(pitchRad)),
-        // High-lift/thrust power stroke coefficient
-        powerBlend
-      );
-      const aeroAreaFactor = Math.pow(currentWingLengthMeters, 0.86);
-      const aeroDynamicForceGrams = instAirspeedSq * effCoeff * aeroAreaFactor * 0.4;
-      const instThrustReactionGrams = vx === 0 && vz === 0 ? 0 : netThrustGrams * (isPowerStroke ? 0.88 + 0.45 * Math.abs(Math.cos(strokePhase)) : 0.22);
-      const wingRootLoadGrams = Math.round(
-        Math.hypot(inertialForceGrams, aeroDynamicForceGrams) + instThrustReactionGrams
-      );
+      const wingRootLoadGrams = Math.round(Math.hypot(inertialForceGrams, aeroForceGrams));
       if (now - lastUiSync > 55) {
         lastUiSync = now;
         setTelemetry({
@@ -5705,7 +5414,7 @@ self.onmessage = ({data}) => {
       /* @__PURE__ */ jsx("span", { className: "absolute top-3 start-3 z-10 pointer-events-none text-xs font-medium tracking-wide text-slate-700", children: "Dune Ornithopter Drive" }),
       /* @__PURE__ */ jsxs("div", {
         className: "wingtip-legend",
-        title: "Power, recovery, and braking relative to directional thrust. In hover the trace shows supporting lift, while net directional thrust remains zero.",
+        title: "Power: the blade helps carry the vehicle's weight and overcome drag. Recovery: nearly unloaded. Braking: it works against them.",
         children: [
           /* @__PURE__ */ jsx("span", { children: "Trace:" }),
           /* @__PURE__ */ jsxs("span", { children: [
@@ -5747,6 +5456,35 @@ self.onmessage = ({data}) => {
           formatThrustKg(telemetry.wingRootLoadGrams)
         ] })
       ] }),
+      flight.jetTiltDeg !== undefined && !isWingStowed && /* @__PURE__ */ jsxs("div", {
+        className: "viewport-metric viewport-jet-tilt",
+        title: `Direction of ${vehicleModel.jetThrustKg} kg of jet thrust: 0° is straight up, positive tilts forward, up to ${vehicleModel.maxJetTiltDeg}°.`,
+        children: [
+          /* @__PURE__ */ jsx("span", { className: "text-xs font-medium leading-tight", children: "Jet tilt:" }),
+          /* @__PURE__ */ jsx("span", { className: "viewport-metric-value text-xs leading-tight",
+            children: `${Math.round(flight.jetTiltDeg) > 0 ? "+" : ""}${Math.round(flight.jetTiltDeg) || 0}°` })
+        ]
+      }),
+      flight.jatoKg !== undefined && !isWingStowed && /* @__PURE__ */ jsxs("div", {
+        className: "viewport-metric viewport-jato",
+        title: `Booster lift, up to ${vehicleModel.jatoThrustKg} kg in hover and climb. It fades as the wings take over. Burn time is not modeled.`,
+        children: [
+          /* @__PURE__ */ jsx("span", { className: "text-xs font-medium leading-tight", children: "JATO lift:" }),
+          /* @__PURE__ */ jsx("span", { className: "viewport-metric-value text-xs leading-tight",
+            children: `${Math.round(flight.jatoKg)} kg` })
+        ]
+      }),
+      flight.loadFraction !== undefined && !isWingStowed && /* @__PURE__ */ jsxs("div", {
+        className: "viewport-metric viewport-weight",
+        title: `Share of the ${vehicleModel.maxTakeoffKg} kg takeoff weight held up by ${vehicleModel.wings} wings, the jets and JATO, scaled to this wing length.`,
+        children: [
+          /* @__PURE__ */ jsx("span", { className: "text-xs font-medium leading-tight", children: "Weight supported:" }),
+          /* @__PURE__ */ jsx("span", {
+            className: `viewport-metric-value text-xs leading-tight${flight.loadFraction < 0.995 ? " is-overspeed" : ""}`,
+            children: `${Math.round(flight.loadFraction * 100)}%`
+          })
+        ]
+      }),
       /* @__PURE__ */ jsxs("div", {
         className: "viewport-metric viewport-tip-speed",
         title: "Instantaneous air-relative speed of the wingtip marker, including flight velocity and elastic motion, at the physical flap frequency.",
@@ -5915,7 +5653,8 @@ self.onmessage = ({data}) => {
           onValueChange: ([v]) => {
             sceneObjectsRef.current.resumeCameraFraming?.();
             setFrequencyOverride(v);
-            setFlight(previous => ({ ...previous, frequencyHz: v, patternScale: 1, patternCommandGrams: Infinity }));
+            // Hold tip speed until the solver answers.
+            setFlight(previous => ({ ...previous, frequencyHz: v, patternScale: Math.min(1, (previous.patternScale ?? 1) * previous.frequencyHz / Math.max(v, 0.5)) || 1 }));
           },
           min: 0,
           max: 60,
@@ -8594,6 +8333,9 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   flex-wrap: wrap;
   row-gap: 0.125rem;
 }
+.viewport-jato { left: 0.75rem; bottom: 5.75rem; }
+.viewport-jet-tilt { left: 0.75rem; bottom: 4.5rem; }
+.viewport-weight { left: 0.75rem; bottom: 3.25rem; }
 .viewport-tip-speed > .viewport-metric-value { min-width: 10ch; }
 .viewport-metric-value {
   color: #000;

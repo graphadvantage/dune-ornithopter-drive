@@ -42,7 +42,7 @@ test("tip-speed telemetry exposes the large-wing overspeed at the physical flap 
     slowPeak = Math.max(slowPeak, speed(phase, 2, 10, 50, 10));
     fastPeak = Math.max(fastPeak, speed(phase, 30, 10, 50, 10));
   }
-  assert.ok(slowPeak > 60 && slowPeak < 72);
-  assert.ok(fastPeak > 415 && fastPeak < 440);
+  assert.ok(slowPeak > 70 && slowPeak < 85);
+  assert.ok(fastPeak > 600 && fastPeak < 650);
   assert.ok(slowPeak < 340 && fastPeak > 340);
 });

@@ -44,16 +44,16 @@ test('new pilot inputs cancel obsolete jobs; disposal suppresses pending results
   for(const useWorker of [false,true]){
     const app=setup(useWorker);
     app.runner.request([1,0,null,10,340]);app.runner.request([0,0,null,1,340]);app.drain();
-    assert.equal(app.points.length,1);assert.equal(app.points[0].frequencyHz,8);assert.equal(app.points[0].forwardSpeedMps,0);
+    assert.equal(app.points.length,1);assert.equal(app.points[0].loadFraction,1);assert.equal(app.points[0].forwardSpeedMps,0);
     app.runner.request([1,1,null,10,340]);app.runner.dispose();app.drain();assert.equal(app.points.length,1);
   }
 });
 test('worker failure falls back to the same cancelable solver',()=>{
   const app=setup(true);app.runner.request([0,0,null,1,340]);app.worker.onerror({preventDefault(){}});app.drain();
-  assert.equal(app.points.length,1);assert.equal(app.points[0].frequencyHz,8);app.runner.dispose();
+  assert.equal(app.points.length,1);assert.equal(app.points[0].loadFraction,1);app.runner.dispose();
 });
 
-test('background curve warming never publishes flight points and a new input interrupts it',()=>{
+test('background limit warming never publishes flight points and a new input interrupts it',()=>{
   const app=setup(true,true);app.runner.request([0,0,null,1,340]);
   let count=0;while(!app.points.length){assert.ok(++count<10000);app.runOne();}
   assert.equal(app.points.length,1);assert.ok(app.pending>0);
