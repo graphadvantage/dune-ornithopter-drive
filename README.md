@@ -38,8 +38,8 @@ On desktop, controls appear in a right sidebar. On smaller portrait screens, the
 | Forward / Reverse | −50 to +50 m/s | 0 m/s | Negative values select reverse; positive values select forward. Changes the stroke plane, sweep, feathering, and directional force. |
 | Climb / Descend | −10 to +10 m/s | 0 m/s | Negative values select descent; positive values select climb. Descent reverses the power-stroke phase and feathering direction. |
 | Flap frequency | 2–30 Hz | 8 Hz | Changes the modeled frequency used in kinematics and load estimates. Playback is slowed for inspection. |
-| Wing length | 1–10× | 1× | Extends the span while preserving chord width. Longer wings reduce the angular stroke amplitude around hover and change the modeled deflections and loads. |
-| Thrust limit | 0–1600 g | 450 g | Caps the estimated incremental directional force and reduces stroke amplitude when that estimate exceeds the limit. Zero suppresses the driven stroke. |
+| Wing length | 1–10 m | 1 m | Physical length of one wing, measured from its root attachment to its tip. The main chord stays 0.40 m; the outer 15% tapers to 0.20 m. Longer wings reduce the angular stroke amplitude around hover and change the modeled deflections and loads. |
+| Thrust limit | 0–100,000 g | 450 g | Caps the estimated incremental directional force and reduces stroke amplitude when that estimate exceeds the limit. Zero suppresses the driven stroke. |
 | CAD view | Assembly, Cutaway, Top gimbal | Assembly | Changes the camera preset; Cutaway makes selected assembly and wing materials translucent. |
 | Show airflow | On / off | On | Shows or hides the transparent airflow surface and its velocity legend. |
 | Play / Pause | Viewport button | Autoplay on | Starts or pauses the animated wing cycle. |
@@ -51,10 +51,13 @@ Playback starts automatically. Play / Pause remains available in both normal and
 
 - **Fullscreen:** use the standard expand/collapse icons beside Play / Pause. The control panel stays outside fullscreen. Where native fullscreen is unavailable, the viewport fills the browser window instead; use the collapse button or Escape to return.
 - **Orbit:** left-drag with a mouse or drag with one finger.
-- **Zoom:** scroll with a mouse or trackpad, or pinch with two fingers.
-- **Centering:** the camera automatically centers and frames the assembly, wing, and wingtip trace. The airflow surface is excluded from both centering and automatic zoom, so it may extend beyond the viewport. Zoom out manually to inspect more of the wake.
-- **Camera presets:** selecting a CAD view resets the orbit and zoom to that preset. There is no separate pan control.
+- **Pan:** Shift + left-drag or right-drag with a mouse; move two fingers together on touchscreens.
+- **Zoom:** scroll with a mouse or trackpad, middle-drag, or pinch with two fingers.
+- **Centering:** the camera automatically follows and frames the assembly, wing, and wingtip trace while preserving your manual pan offset and relative zoom. Automatic tracking pauses during a gesture. The airflow surface is excluded from both centering and automatic zoom, so it may extend beyond the viewport. Zoom out manually to inspect more of the wake.
+- **Camera presets:** selecting a CAD view resets pan, orbit, and zoom to that preset.
 - **Source code:** the centered GitHub icon at the bottom of the controls opens this repository in a new tab. It sits at the bottom of the desktop sidebar and follows the controls as a scrollable row on mobile.
+
+Navigation uses Three.js r161 OrbitControls with damping. Its MIT-licensed source is included in the HTML alongside the matching Three.js import, keeping the app's single-file workflow.
 
 ## Reading the visualization
 
@@ -78,7 +81,9 @@ The wingtip marker matches the trace color at its current phase, including the i
 
 ### Airflow surface
 
-A transparent, animated surface spans the wing's outer region and extends into the wake. Its shape reflects the modeled relative flow, wing motion, induced flow, and tip-vortex effects.
+A transparent, animated surface spans the wing's outer region and extends into the wake. Its shape reflects the modeled relative flow, wing motion, induced flow, and tip-vortex effects. Wake length is set in display units from wing size, with modest bounded changes for speed and frequency. Velocity determines flow direction and color instead of multiplying the mesh's extent. Tip-vortex strength blends smoothly across the outer span.
+
+The field uses the same physical spar velocities as the kinematics model, rather than differences between playback frames. Pausing, frame rate, and changing slider settings therefore do not introduce artificial velocity spikes. The airflow remains excluded from camera centering and framing; it can extend beyond the viewport, and manual zoom remains available.
 
 The **blue → violet → hot-pink** scale is ranged internally across the current surface: blue marks its slowest estimated flow and hot pink its fastest. It shows relative variation within that frame, so the same color does not imply the same absolute speed at different settings or phases. A uniform field stays blue.
 
@@ -89,6 +94,8 @@ This surface is procedurally generated; the app does not solve a fluid-dynamics 
 The **Net thrust** readout is the estimated directional increment relative to neutral hover. Hover therefore reads **0 g** and hides the arrow while the wing continues to generate modeled supporting lift and root loads.
 
 The arrow represents the **reaction force imparted to the air**, opposite the configured flight velocity. The equal and opposite force acts on the wing. Forward flight maps to world −Z and climb to world +Y; the arrow uses the opposite vector, including for diagonal flight.
+
+The viewport shows **Wing tip speed** above **Wing root load** at the lower left; the relative-airflow legend remains at the lower right. Both values use bold black text. Wing tip speed turns bold red strictly above **340 m/s**. It is the instantaneous air-relative speed of the wingtip marker, including configured forward/climb velocity and elastic motion, expressed at the physical flap frequency. Pausing freezes inspection of that operating phase; the slow visualization playback does not reduce the reported physical speed. This indicator does not limit frequency or sweep.
 
 The viewport and telemetry panel also show instantaneous **Wing root load**, **Stroke angle**, **Feather pitch**, and an **Indexed roller** indicator. The roller indicator identifies the pod with the greatest modeled drive authority. Force labels use estimated gram-force equivalents, displayed as `g`, rather than acceleration multiples of gravity.
 
@@ -117,7 +124,7 @@ The design aims to produce flap, sweep, and feathering motion at a spherical win
 
 The structural model solves `M q̈ + C q̇ + K q = load`, with symmetric bending/twist coupling and positive stiffness and damping. It uses an implicit Newmark integrator and retains displacement, velocity, and acceleration through ten preceding cycles before caching the settled response. Smooth periodic interpolation supplies the same deformation to the rendered wing, feathering calculation, airflow geometry, trace, and framing queries. Playback speed, pause, and query order do not advance a separate structural state.
 
-The intended behavior is modest composite flex, not fabric-like flapping. Regression checks across sampled 2–30 Hz, 1–10× span, flight directions, and force limits verify bending below 3% of span, in-plane flex below 1%, and elastic twist below 4°. These are observed bounds in the test grid, not hard clamps or structural strength limits. Root feathering can rotate much farther than the small elastic twist.
+The intended behavior is modest composite flex, not fabric-like flapping. Regression checks across sampled 2–30 Hz, 1–10 m wing length, flight directions, and force limits verify bending below 3% of span, in-plane flex below 1%, and elastic twist below 4°. These are observed bounds in the test grid, not hard clamps or structural strength limits. Root feathering can rotate much farther than the small elastic twist.
 
 Mass, stiffness, damping, span scaling, and load gains are relative concept parameters, not measured carbon-fiber laminate properties. Loads are linearized about the nominal rigid motion; the model does not solve a fully coupled fluid–structure field. Changing settings selects a newly settled periodic cycle, so startup and between-setting structural transients are not simulated. The nominal sweep-size search uses the rigid reference to remain responsive.
 
@@ -130,6 +137,14 @@ Sphere orientation is prescribed by the kinematics; roller spin and engagement a
 
 **Optional wear-management idea:** periodically unload and re-index each roller to a different angular position so repeated strokes use different parts of its circumference, distributing wear more evenly. This is an interesting refinement, not a requirement of the drive concept; the app does not implement a periodic re-indexing schedule.
 
+Wing length now has a physical calibration: 3.25 scene units represent one metre. This preserves the existing rendered proportions and camera behavior while expressing spar velocities in metres per second and structural excitation in consistent physical length units. The illustrated pivot-to-attachment offset is about 0.40 m on this scale; the length slider measures the wing beyond that attachment.
+
+The blade-like wing has a 0.40 m main chord, a short root transition, and a linear taper to 0.20 m chord over the final 15% of the span. The root transition widens from 0.08 m to 0.40 m over 0.12 m. Main and tip widths stay fixed as length changes; only the span and the length of its outer 15% taper change. Mesh stations explicitly include both transitions, so the taper does not disappear or stretch incorrectly at long spans. Ribs match the main chord, and the light-blue upper surface and original blue underside remain attached to the wing through pitch and elastic deformation.
+
+The projected area is approximately 0.366 m² at 1 m length and 3.83 m² at 10 m length. The directional-thrust estimate now scales with this actual planform area, including both transitions, instead of length alone. The legacy empirical coefficients use the previous 1 m tapered-wing area (approximately 0.18968 m²) as a normalization baseline, so widening the blade increases the estimate. This baseline is not a measured aerodynamic calibration. Flight-speed and frequency coefficients remain empirical; the calculation does not integrate airfoil lift/drag or validate achievable flight thrust.
+
+At 50 m/s forward, 10 m/s climb, 30 Hz, and 10 m wing length, the area-scaled empirical estimate is approximately 188,010 g before limiting; a 100,000 g setting caps the displayed directional thrust at 100,000 g and reduces the sweep amplitude. Removing that limit allows full sweep, with roughly 2,000 m/s peak tip airspeed. The app does not model compressibility, dynamic stall, or structural failure, so its thrust estimate at that operating point is outside a physically credible predictive range. Selecting a length does not establish that the full frequency/amplitude range is achievable.
+
 The force and load calculations are heuristic. In particular, **Thrust limit caps the directional-force estimate, not the instantaneous wing-root load**. The displayed root load can exceed that setting; the app does not calculate a real breaking load or enforce a structural failure envelope. Deflections, force magnitudes, and trace classifications are not calibrated against a physical prototype.
 
 ## Project files and checks
@@ -140,9 +155,13 @@ dune-ornithopter-drive/
 ├── README.md                       # Current usage and model documentation
 ├── context.md                      # Earlier design-session transcript
 └── tests/
+    ├── airflow-mesh.test.mjs        # Bounded geometry, stable sampling, smooth tips
     ├── aeroelastic-dynamics.test.mjs # Coupling, stiffness, damping, history, bounds
+    ├── camera-navigation.test.mjs   # Persistent pan, relative zoom, presets, cleanup
     ├── force-direction.test.mjs     # Direction, hover, limiting, and magnitude checks
     ├── stroke-aerodynamics.test.mjs # Feathering, mirrored forces, sweep efficiency
+    ├── wing-tip-speed.test.mjs      # Physical units, flight vector, overspeed values
+    ├── wing-planform.test.mjs       # Fixed chord, root transition, 15% tip taper
     ├── stroke-timing.test.mjs       # Lissajous shape, power dwell, smooth settings
     └── kinematics-harness.mjs       # Offline model loader and rotation checks
 ```
@@ -155,4 +174,4 @@ With Node.js installed, run the model regression checks from the repository dire
 node --test tests/*.test.mjs
 ```
 
-These checks exercise force direction and limits, 63,000 stroke samples across flight settings, spar-leading recovery, forward/reverse symmetry, trace colors, sweep efficiency against the original sweep, consistent Lissajous geometry across 2–30 Hz and 1–10× span, faster recovery, continuity between adjacent control settings, coupled static equilibrium, energy conservation/dissipation, structural load history, and stiff-wing deformation bounds, and the expanded ±50 m/s forward/reverse and ±10 m/s climb/descend envelope. They run without a browser or CDN dependency. They do not validate the aerodynamic or structural model.
+These checks exercise force direction and limits, 63,000 stroke samples across flight settings, spar-leading recovery, forward/reverse symmetry, trace colors, sweep efficiency against the original sweep, consistent Lissajous geometry across 2–30 Hz and 1–10 m wing length, faster recovery, continuity between adjacent control settings, coupled static equilibrium, energy conservation/dissipation, structural load history, and stiff-wing deformation bounds, the expanded ±50 m/s forward/reverse and ±10 m/s climb/descend envelope, and airflow geometry bounds, repeatable sampling, tip-vortex continuity, and fixed-chord planform dimensions and area, area-dependent thrust scaling, and physical tip-speed telemetry. They run without a browser or CDN dependency. They do not validate the aerodynamic or structural model.

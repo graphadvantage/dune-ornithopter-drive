@@ -48,7 +48,8 @@ test("power has more dwell than unloaded recovery without changing cycle frequen
         const phase = i * 2 * Math.PI / 20, step = 1e-5;
         const at = p => model.kinematics(p, 22, -5, climb, frequency, span, 450);
         const position = q => {
-          const radius = 1.3 + 0.72 * 3.25 * span;
+          // Convert the illustrated lever arm to metres before differentiating.
+          const radius = (1.3 + 0.72 * 3.25 * span) / 3.25;
           return [radius * Math.cos(q.sweepRad) * Math.cos(q.strokeRad),
             radius * Math.cos(q.sweepRad) * Math.sin(q.strokeRad), -radius * Math.sin(q.sweepRad)];
         };
@@ -76,7 +77,7 @@ test("adjacent frequency and length settings blend sweep amplitude instead of sw
       let previous;
       for (let tick = 10; tick <= 100; tick++) {
         const amplitude = model.sweep(22, forward, climb, frequency, tick / 10, 450).amplitude;
-        if (previous !== undefined) assert.ok(Math.abs(amplitude - previous) < 0.06, "A 0.1x length change must not switch gaits");
+        if (previous !== undefined) assert.ok(Math.abs(amplitude - previous) < 0.06, "A 0.1 m length change must not switch gaits");
         previous = amplitude;
       }
     }

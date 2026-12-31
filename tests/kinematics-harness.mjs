@@ -35,11 +35,14 @@ function attribute() {
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const start = html.indexOf("    const computeThrustLimitEnvelope =");
 const end = html.indexOf("    rebuildFigure8Trace(", start);
+const geometryStart = html.indexOf("const wingPlanform =");
+const geometryEnd = html.indexOf("function Widget()", geometryStart);
+const geometrySource = html.slice(geometryStart, geometryEnd);
 assert.ok(start >= 0 && end > start);
 const position = attribute(), color = attribute();
 const context = {
   Math, THREE: { Vector3, MathUtils },
-  baseWingLength: 3.25, wingSpanRootX: 1.3,
+  baseWingLength: 3.25, sceneUnitsPerMeter: 3.25, wingSpanRootX: 1.3,
   tempEuler: { set(x, y, z, order) { assert.equal(order, "ZYX"); Object.assign(this, { x, y, z }); } },
   tempQuat: { setFromEuler(euler) { Object.assign(this, euler); } },
   traceSamples: 140, traceContributions: new Float32Array(140),
@@ -49,12 +52,14 @@ const context = {
   traceBrakingColor: { r: 0, g: 0, b: 1 }
 };
 vm.createContext(context);
-export const model = vm.runInContext(`${html.slice(start, end)}\n({
+export const model = vm.runInContext(`${geometrySource}\n${html.slice(start, end)}\n({
   kinematics: computeKinematics, sweep: getSweepProfile,
   reaction: evaluateSectionReaction, trace: rebuildFigure8Trace,
-  force: computeThrustLimitEnvelope,
+  force: computeThrustLimitEnvelope, wingArea: computeWingAreaSquareMeters,
+  forceReferenceArea: forceReferenceWingAreaSquareMeters,
   elasticSystem: createAeroelasticSystem, elasticStepper: createAeroelasticStepper,
-  elasticCycle: getAeroelasticCycle, sampleElastic: sampleAeroelasticCycle
+  elasticCycle: getAeroelasticCycle, sampleElastic: sampleAeroelasticCycle,
+  airflow: updateAirflowMesh, tipAirspeed: computeWingTipAirspeed
 });`, context);
 export const contributions = context.traceContributions;
 export const colors = color.array;

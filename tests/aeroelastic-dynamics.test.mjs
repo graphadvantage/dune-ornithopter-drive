@@ -72,7 +72,7 @@ test("load history persists after unloading and damping controls its decay", () 
 test("carbon concept stays relatively stiff across frequencies, lengths and flight directions", () => {
   for (const [forward, climb] of [[0, 0], [5, 0], [-5, 0], [0, 4], [0, -4], [3, 2], [-3, -2]]) {
     for (const span of [1, 3, 6, 10]) for (const frequency of [2, 8, 15, 30]) {
-      for (const limit of [450, 1600]) for (let i = 0; i < 128; i++) {
+      for (const limit of [450, 1600, 10000, 20000, 50000, 100000]) for (let i = 0; i < 128; i++) {
         const kin = model.kinematics(i * 2 * Math.PI / 128, 22, forward, climb, frequency, span, limit);
         const length = 3.25 * span;
         assert.ok(Math.abs(kin.tipBendY) / length < 0.03, "Bending must stay below 3% of span");

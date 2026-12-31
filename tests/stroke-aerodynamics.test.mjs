@@ -117,7 +117,7 @@ test("expanded velocity envelope stays finite, spar-leading and useful across fr
   for (const forward of [-50, -25, -5, 0, 5, 25, 50]) for (const climb of [-10, -4, 0, 4, 10]) {
     const reference = forward || climb
       ? [0, -climb, forward].map(value => value / Math.hypot(forward, climb)) : [0, -1, 0];
-    for (const frequency of [2, 8, 30]) for (const span of [1, 6, 10]) for (const limit of [0, 450, 1600]) {
+    for (const frequency of [2, 8, 30]) for (const span of [1, 6, 10]) for (const limit of [0, 450, 1600, 10000, 20000, 50000, 100000]) {
       let netUseful = 0;
       const force = model.force(forward, climb, frequency, span, limit);
       assert.ok(force.effectiveThrustGrams <= limit + 1e-9);

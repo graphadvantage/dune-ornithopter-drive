@@ -29,6 +29,1662 @@ import * as SliderPrimitive from 'https://widgetlibs.static.usercontent.goog/@ra
 import * as ToggleGroupPrimitive from 'https://widgetlibs.static.usercontent.goog/@radix-ui/react-toggle-group-SAzue8E6.js';
 import * as TooltipPrimitive from 'https://widgetlibs.static.usercontent.goog/@radix-ui/react-tooltip-CYYYuWCE.js';
 
+/* OrbitControls, Three.js r161 (with document-listener disposal fix).
+ * https://github.com/mrdoob/three.js/blob/r161/examples/jsm/controls/OrbitControls.js
+ * Inlined to retain the single-file app and its existing Three.js instance.
+ * The MIT License
+ *
+ * Copyright © 2010-2024 three.js authors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ */
+const OrbitControls = (() => {
+  const { EventDispatcher, MOUSE, Quaternion, Spherical, TOUCH, Vector2,
+    Vector3, Plane, Ray, MathUtils } = THREE;
+// OrbitControls performs orbiting, dollying (zooming), and panning.
+// Unlike TrackballControls, it maintains the "up" direction object.up (+Y by default).
+//
+//    Orbit - left mouse / touch: one-finger move
+//    Zoom - middle mouse, or mousewheel / touch: two-finger spread or squish
+//    Pan - right mouse, or left mouse + ctrl/meta/shiftKey, or arrow keys / touch: two-finger move
+
+const _changeEvent = { type: 'change' };
+const _startEvent = { type: 'start' };
+const _endEvent = { type: 'end' };
+const _ray = new Ray();
+const _plane = new Plane();
+const TILT_LIMIT = Math.cos( 70 * MathUtils.DEG2RAD );
+
+class OrbitControls extends EventDispatcher {
+
+	constructor( object, domElement ) {
+
+		super();
+
+		this.object = object;
+		this.domElement = domElement;
+		this.domElement.style.touchAction = 'none'; // disable touch scroll
+
+		// Set to false to disable this control
+		this.enabled = true;
+
+		// "target" sets the location of focus, where the object orbits around
+		this.target = new Vector3();
+
+		// Sets the 3D cursor (similar to Blender), from which the maxTargetRadius takes effect
+		this.cursor = new Vector3();
+
+		// How far you can dolly in and out ( PerspectiveCamera only )
+		this.minDistance = 0;
+		this.maxDistance = Infinity;
+
+		// How far you can zoom in and out ( OrthographicCamera only )
+		this.minZoom = 0;
+		this.maxZoom = Infinity;
+
+		// Limit camera target within a spherical area around the cursor
+		this.minTargetRadius = 0;
+		this.maxTargetRadius = Infinity;
+
+		// How far you can orbit vertically, upper and lower limits.
+		// Range is 0 to Math.PI radians.
+		this.minPolarAngle = 0; // radians
+		this.maxPolarAngle = Math.PI; // radians
+
+		// How far you can orbit horizontally, upper and lower limits.
+		// If set, the interval [ min, max ] must be a sub-interval of [ - 2 PI, 2 PI ], with ( max - min < 2 PI )
+		this.minAzimuthAngle = - Infinity; // radians
+		this.maxAzimuthAngle = Infinity; // radians
+
+		// Set to true to enable damping (inertia)
+		// If damping is enabled, you must call controls.update() in your animation loop
+		this.enableDamping = false;
+		this.dampingFactor = 0.05;
+
+		// This option actually enables dollying in and out; left as "zoom" for backwards compatibility.
+		// Set to false to disable zooming
+		this.enableZoom = true;
+		this.zoomSpeed = 1.0;
+
+		// Set to false to disable rotating
+		this.enableRotate = true;
+		this.rotateSpeed = 1.0;
+
+		// Set to false to disable panning
+		this.enablePan = true;
+		this.panSpeed = 1.0;
+		this.screenSpacePanning = true; // if false, pan orthogonal to world-space direction camera.up
+		this.keyPanSpeed = 7.0;	// pixels moved per arrow key push
+		this.zoomToCursor = false;
+
+		// Set to true to automatically rotate around the target
+		// If auto-rotate is enabled, you must call controls.update() in your animation loop
+		this.autoRotate = false;
+		this.autoRotateSpeed = 2.0; // 30 seconds per orbit when fps is 60
+
+		// The four arrow keys
+		this.keys = { LEFT: 'ArrowLeft', UP: 'ArrowUp', RIGHT: 'ArrowRight', BOTTOM: 'ArrowDown' };
+
+		// Mouse buttons
+		this.mouseButtons = { LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN };
+
+		// Touch fingers
+		this.touches = { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN };
+
+		// for reset
+		this.target0 = this.target.clone();
+		this.position0 = this.object.position.clone();
+		this.zoom0 = this.object.zoom;
+
+		// the target DOM element for key events
+		this._domElementKeyEvents = null;
+
+		//
+		// public methods
+		//
+
+		this.getPolarAngle = function () {
+
+			return spherical.phi;
+
+		};
+
+		this.getAzimuthalAngle = function () {
+
+			return spherical.theta;
+
+		};
+
+		this.getDistance = function () {
+
+			return this.object.position.distanceTo( this.target );
+
+		};
+
+		this.listenToKeyEvents = function ( domElement ) {
+
+			domElement.addEventListener( 'keydown', onKeyDown );
+			this._domElementKeyEvents = domElement;
+
+		};
+
+		this.stopListenToKeyEvents = function () {
+
+			this._domElementKeyEvents.removeEventListener( 'keydown', onKeyDown );
+			this._domElementKeyEvents = null;
+
+		};
+
+		this.saveState = function () {
+
+			scope.target0.copy( scope.target );
+			scope.position0.copy( scope.object.position );
+			scope.zoom0 = scope.object.zoom;
+
+		};
+
+		this.reset = function () {
+
+			scope.target.copy( scope.target0 );
+			scope.object.position.copy( scope.position0 );
+			scope.object.zoom = scope.zoom0;
+
+			scope.object.updateProjectionMatrix();
+			scope.dispatchEvent( _changeEvent );
+
+			scope.update();
+
+			state = STATE.NONE;
+
+		};
+
+		// this method is exposed, but perhaps it would be better if we can make it private...
+		this.update = function () {
+
+			const offset = new Vector3();
+
+			// so camera.up is the orbit axis
+			const quat = new Quaternion().setFromUnitVectors( object.up, new Vector3( 0, 1, 0 ) );
+			const quatInverse = quat.clone().invert();
+
+			const lastPosition = new Vector3();
+			const lastQuaternion = new Quaternion();
+			const lastTargetPosition = new Vector3();
+
+			const twoPI = 2 * Math.PI;
+
+			return function update( deltaTime = null ) {
+
+				const position = scope.object.position;
+
+				offset.copy( position ).sub( scope.target );
+
+				// rotate offset to "y-axis-is-up" space
+				offset.applyQuaternion( quat );
+
+				// angle from z-axis around y-axis
+				spherical.setFromVector3( offset );
+
+				if ( scope.autoRotate && state === STATE.NONE ) {
+
+					rotateLeft( getAutoRotationAngle( deltaTime ) );
+
+				}
+
+				if ( scope.enableDamping ) {
+
+					spherical.theta += sphericalDelta.theta * scope.dampingFactor;
+					spherical.phi += sphericalDelta.phi * scope.dampingFactor;
+
+				} else {
+
+					spherical.theta += sphericalDelta.theta;
+					spherical.phi += sphericalDelta.phi;
+
+				}
+
+				// restrict theta to be between desired limits
+
+				let min = scope.minAzimuthAngle;
+				let max = scope.maxAzimuthAngle;
+
+				if ( isFinite( min ) && isFinite( max ) ) {
+
+					if ( min < - Math.PI ) min += twoPI; else if ( min > Math.PI ) min -= twoPI;
+
+					if ( max < - Math.PI ) max += twoPI; else if ( max > Math.PI ) max -= twoPI;
+
+					if ( min <= max ) {
+
+						spherical.theta = Math.max( min, Math.min( max, spherical.theta ) );
+
+					} else {
+
+						spherical.theta = ( spherical.theta > ( min + max ) / 2 ) ?
+							Math.max( min, spherical.theta ) :
+							Math.min( max, spherical.theta );
+
+					}
+
+				}
+
+				// restrict phi to be between desired limits
+				spherical.phi = Math.max( scope.minPolarAngle, Math.min( scope.maxPolarAngle, spherical.phi ) );
+
+				spherical.makeSafe();
+
+
+				// move target to panned location
+
+				if ( scope.enableDamping === true ) {
+
+					scope.target.addScaledVector( panOffset, scope.dampingFactor );
+
+				} else {
+
+					scope.target.add( panOffset );
+
+				}
+
+				// Limit the target distance from the cursor to create a sphere around the center of interest
+				scope.target.sub( scope.cursor );
+				scope.target.clampLength( scope.minTargetRadius, scope.maxTargetRadius );
+				scope.target.add( scope.cursor );
+
+				// adjust the camera position based on zoom only if we're not zooming to the cursor or if it's an ortho camera
+				// we adjust zoom later in these cases
+				if ( scope.zoomToCursor && performCursorZoom || scope.object.isOrthographicCamera ) {
+
+					spherical.radius = clampDistance( spherical.radius );
+
+				} else {
+
+					spherical.radius = clampDistance( spherical.radius * scale );
+
+				}
+
+				offset.setFromSpherical( spherical );
+
+				// rotate offset back to "camera-up-vector-is-up" space
+				offset.applyQuaternion( quatInverse );
+
+				position.copy( scope.target ).add( offset );
+
+				scope.object.lookAt( scope.target );
+
+				if ( scope.enableDamping === true ) {
+
+					sphericalDelta.theta *= ( 1 - scope.dampingFactor );
+					sphericalDelta.phi *= ( 1 - scope.dampingFactor );
+
+					panOffset.multiplyScalar( 1 - scope.dampingFactor );
+
+				} else {
+
+					sphericalDelta.set( 0, 0, 0 );
+
+					panOffset.set( 0, 0, 0 );
+
+				}
+
+				// adjust camera position
+				let zoomChanged = false;
+				if ( scope.zoomToCursor && performCursorZoom ) {
+
+					let newRadius = null;
+					if ( scope.object.isPerspectiveCamera ) {
+
+						// move the camera down the pointer ray
+						// this method avoids floating point error
+						const prevRadius = offset.length();
+						newRadius = clampDistance( prevRadius * scale );
+
+						const radiusDelta = prevRadius - newRadius;
+						scope.object.position.addScaledVector( dollyDirection, radiusDelta );
+						scope.object.updateMatrixWorld();
+
+					} else if ( scope.object.isOrthographicCamera ) {
+
+						// adjust the ortho camera position based on zoom changes
+						const mouseBefore = new Vector3( mouse.x, mouse.y, 0 );
+						mouseBefore.unproject( scope.object );
+
+						scope.object.zoom = Math.max( scope.minZoom, Math.min( scope.maxZoom, scope.object.zoom / scale ) );
+						scope.object.updateProjectionMatrix();
+						zoomChanged = true;
+
+						const mouseAfter = new Vector3( mouse.x, mouse.y, 0 );
+						mouseAfter.unproject( scope.object );
+
+						scope.object.position.sub( mouseAfter ).add( mouseBefore );
+						scope.object.updateMatrixWorld();
+
+						newRadius = offset.length();
+
+					} else {
+
+						console.warn( 'WARNING: OrbitControls.js encountered an unknown camera type - zoom to cursor disabled.' );
+						scope.zoomToCursor = false;
+
+					}
+
+					// handle the placement of the target
+					if ( newRadius !== null ) {
+
+						if ( this.screenSpacePanning ) {
+
+							// position the orbit target in front of the new camera position
+							scope.target.set( 0, 0, - 1 )
+								.transformDirection( scope.object.matrix )
+								.multiplyScalar( newRadius )
+								.add( scope.object.position );
+
+						} else {
+
+							// get the ray and translation plane to compute target
+							_ray.origin.copy( scope.object.position );
+							_ray.direction.set( 0, 0, - 1 ).transformDirection( scope.object.matrix );
+
+							// if the camera is 20 degrees above the horizon then don't adjust the focus target to avoid
+							// extremely large values
+							if ( Math.abs( scope.object.up.dot( _ray.direction ) ) < TILT_LIMIT ) {
+
+								object.lookAt( scope.target );
+
+							} else {
+
+								_plane.setFromNormalAndCoplanarPoint( scope.object.up, scope.target );
+								_ray.intersectPlane( _plane, scope.target );
+
+							}
+
+						}
+
+					}
+
+				} else if ( scope.object.isOrthographicCamera ) {
+
+					zoomChanged = scale !== 1;
+
+					if ( zoomChanged ) {
+
+						scope.object.zoom = Math.max( scope.minZoom, Math.min( scope.maxZoom, scope.object.zoom / scale ) );
+						scope.object.updateProjectionMatrix();
+
+					}
+
+				}
+
+				scale = 1;
+				performCursorZoom = false;
+
+				// update condition is:
+				// min(camera displacement, camera rotation in radians)^2 > EPS
+				// using small-angle approximation cos(x/2) = 1 - x^2 / 8
+
+				if ( zoomChanged ||
+					lastPosition.distanceToSquared( scope.object.position ) > EPS ||
+					8 * ( 1 - lastQuaternion.dot( scope.object.quaternion ) ) > EPS ||
+					lastTargetPosition.distanceToSquared( scope.target ) > 0 ) {
+
+					scope.dispatchEvent( _changeEvent );
+
+					lastPosition.copy( scope.object.position );
+					lastQuaternion.copy( scope.object.quaternion );
+					lastTargetPosition.copy( scope.target );
+
+					return true;
+
+				}
+
+				return false;
+
+			};
+
+		}();
+
+		this.dispose = function () {
+
+			const document = scope.domElement.getRootNode();
+			document.removeEventListener( 'keydown', interceptControlDown, { capture: true } );
+			document.removeEventListener( 'keyup', interceptControlUp, { capture: true } );
+
+			scope.domElement.removeEventListener( 'contextmenu', onContextMenu );
+
+			scope.domElement.removeEventListener( 'pointerdown', onPointerDown );
+			scope.domElement.removeEventListener( 'pointercancel', onPointerUp );
+			scope.domElement.removeEventListener( 'wheel', onMouseWheel );
+
+			scope.domElement.removeEventListener( 'pointermove', onPointerMove );
+			scope.domElement.removeEventListener( 'pointerup', onPointerUp );
+
+
+			if ( scope._domElementKeyEvents !== null ) {
+
+				scope._domElementKeyEvents.removeEventListener( 'keydown', onKeyDown );
+				scope._domElementKeyEvents = null;
+
+			}
+
+			//scope.dispatchEvent( { type: 'dispose' } ); // should this be added here?
+
+		};
+
+		//
+		// internals
+		//
+
+		const scope = this;
+
+		const STATE = {
+			NONE: - 1,
+			ROTATE: 0,
+			DOLLY: 1,
+			PAN: 2,
+			TOUCH_ROTATE: 3,
+			TOUCH_PAN: 4,
+			TOUCH_DOLLY_PAN: 5,
+			TOUCH_DOLLY_ROTATE: 6
+		};
+
+		let state = STATE.NONE;
+
+		const EPS = 0.000001;
+
+		// current position in spherical coordinates
+		const spherical = new Spherical();
+		const sphericalDelta = new Spherical();
+
+		let scale = 1;
+		const panOffset = new Vector3();
+
+		const rotateStart = new Vector2();
+		const rotateEnd = new Vector2();
+		const rotateDelta = new Vector2();
+
+		const panStart = new Vector2();
+		const panEnd = new Vector2();
+		const panDelta = new Vector2();
+
+		const dollyStart = new Vector2();
+		const dollyEnd = new Vector2();
+		const dollyDelta = new Vector2();
+
+		const dollyDirection = new Vector3();
+		const mouse = new Vector2();
+		let performCursorZoom = false;
+
+		const pointers = [];
+		const pointerPositions = {};
+
+		let controlActive = false;
+
+		function getAutoRotationAngle( deltaTime ) {
+
+			if ( deltaTime !== null ) {
+
+				return ( 2 * Math.PI / 60 * scope.autoRotateSpeed ) * deltaTime;
+
+			} else {
+
+				return 2 * Math.PI / 60 / 60 * scope.autoRotateSpeed;
+
+			}
+
+		}
+
+		function getZoomScale( delta ) {
+
+			const normalizedDelta = Math.abs( delta * 0.01 );
+			return Math.pow( 0.95, scope.zoomSpeed * normalizedDelta );
+
+		}
+
+		function rotateLeft( angle ) {
+
+			sphericalDelta.theta -= angle;
+
+		}
+
+		function rotateUp( angle ) {
+
+			sphericalDelta.phi -= angle;
+
+		}
+
+		const panLeft = function () {
+
+			const v = new Vector3();
+
+			return function panLeft( distance, objectMatrix ) {
+
+				v.setFromMatrixColumn( objectMatrix, 0 ); // get X column of objectMatrix
+				v.multiplyScalar( - distance );
+
+				panOffset.add( v );
+
+			};
+
+		}();
+
+		const panUp = function () {
+
+			const v = new Vector3();
+
+			return function panUp( distance, objectMatrix ) {
+
+				if ( scope.screenSpacePanning === true ) {
+
+					v.setFromMatrixColumn( objectMatrix, 1 );
+
+				} else {
+
+					v.setFromMatrixColumn( objectMatrix, 0 );
+					v.crossVectors( scope.object.up, v );
+
+				}
+
+				v.multiplyScalar( distance );
+
+				panOffset.add( v );
+
+			};
+
+		}();
+
+		// deltaX and deltaY are in pixels; right and down are positive
+		const pan = function () {
+
+			const offset = new Vector3();
+
+			return function pan( deltaX, deltaY ) {
+
+				const element = scope.domElement;
+
+				if ( scope.object.isPerspectiveCamera ) {
+
+					// perspective
+					const position = scope.object.position;
+					offset.copy( position ).sub( scope.target );
+					let targetDistance = offset.length();
+
+					// half of the fov is center to top of screen
+					targetDistance *= Math.tan( ( scope.object.fov / 2 ) * Math.PI / 180.0 );
+
+					// we use only clientHeight here so aspect ratio does not distort speed
+					panLeft( 2 * deltaX * targetDistance / element.clientHeight, scope.object.matrix );
+					panUp( 2 * deltaY * targetDistance / element.clientHeight, scope.object.matrix );
+
+				} else if ( scope.object.isOrthographicCamera ) {
+
+					// orthographic
+					panLeft( deltaX * ( scope.object.right - scope.object.left ) / scope.object.zoom / element.clientWidth, scope.object.matrix );
+					panUp( deltaY * ( scope.object.top - scope.object.bottom ) / scope.object.zoom / element.clientHeight, scope.object.matrix );
+
+				} else {
+
+					// camera neither orthographic nor perspective
+					console.warn( 'WARNING: OrbitControls.js encountered an unknown camera type - pan disabled.' );
+					scope.enablePan = false;
+
+				}
+
+			};
+
+		}();
+
+		function dollyOut( dollyScale ) {
+
+			if ( scope.object.isPerspectiveCamera || scope.object.isOrthographicCamera ) {
+
+				scale /= dollyScale;
+
+			} else {
+
+				console.warn( 'WARNING: OrbitControls.js encountered an unknown camera type - dolly/zoom disabled.' );
+				scope.enableZoom = false;
+
+			}
+
+		}
+
+		function dollyIn( dollyScale ) {
+
+			if ( scope.object.isPerspectiveCamera || scope.object.isOrthographicCamera ) {
+
+				scale *= dollyScale;
+
+			} else {
+
+				console.warn( 'WARNING: OrbitControls.js encountered an unknown camera type - dolly/zoom disabled.' );
+				scope.enableZoom = false;
+
+			}
+
+		}
+
+		function updateZoomParameters( x, y ) {
+
+			if ( ! scope.zoomToCursor ) {
+
+				return;
+
+			}
+
+			performCursorZoom = true;
+
+			const rect = scope.domElement.getBoundingClientRect();
+			const dx = x - rect.left;
+			const dy = y - rect.top;
+			const w = rect.width;
+			const h = rect.height;
+
+			mouse.x = ( dx / w ) * 2 - 1;
+			mouse.y = - ( dy / h ) * 2 + 1;
+
+			dollyDirection.set( mouse.x, mouse.y, 1 ).unproject( scope.object ).sub( scope.object.position ).normalize();
+
+		}
+
+		function clampDistance( dist ) {
+
+			return Math.max( scope.minDistance, Math.min( scope.maxDistance, dist ) );
+
+		}
+
+		//
+		// event callbacks - update the object state
+		//
+
+		function handleMouseDownRotate( event ) {
+
+			rotateStart.set( event.clientX, event.clientY );
+
+		}
+
+		function handleMouseDownDolly( event ) {
+
+			updateZoomParameters( event.clientX, event.clientX );
+			dollyStart.set( event.clientX, event.clientY );
+
+		}
+
+		function handleMouseDownPan( event ) {
+
+			panStart.set( event.clientX, event.clientY );
+
+		}
+
+		function handleMouseMoveRotate( event ) {
+
+			rotateEnd.set( event.clientX, event.clientY );
+
+			rotateDelta.subVectors( rotateEnd, rotateStart ).multiplyScalar( scope.rotateSpeed );
+
+			const element = scope.domElement;
+
+			rotateLeft( 2 * Math.PI * rotateDelta.x / element.clientHeight ); // yes, height
+
+			rotateUp( 2 * Math.PI * rotateDelta.y / element.clientHeight );
+
+			rotateStart.copy( rotateEnd );
+
+			scope.update();
+
+		}
+
+		function handleMouseMoveDolly( event ) {
+
+			dollyEnd.set( event.clientX, event.clientY );
+
+			dollyDelta.subVectors( dollyEnd, dollyStart );
+
+			if ( dollyDelta.y > 0 ) {
+
+				dollyOut( getZoomScale( dollyDelta.y ) );
+
+			} else if ( dollyDelta.y < 0 ) {
+
+				dollyIn( getZoomScale( dollyDelta.y ) );
+
+			}
+
+			dollyStart.copy( dollyEnd );
+
+			scope.update();
+
+		}
+
+		function handleMouseMovePan( event ) {
+
+			panEnd.set( event.clientX, event.clientY );
+
+			panDelta.subVectors( panEnd, panStart ).multiplyScalar( scope.panSpeed );
+
+			pan( panDelta.x, panDelta.y );
+
+			panStart.copy( panEnd );
+
+			scope.update();
+
+		}
+
+		function handleMouseWheel( event ) {
+
+			updateZoomParameters( event.clientX, event.clientY );
+
+			if ( event.deltaY < 0 ) {
+
+				dollyIn( getZoomScale( event.deltaY ) );
+
+			} else if ( event.deltaY > 0 ) {
+
+				dollyOut( getZoomScale( event.deltaY ) );
+
+			}
+
+			scope.update();
+
+		}
+
+		function handleKeyDown( event ) {
+
+			let needsUpdate = false;
+
+			switch ( event.code ) {
+
+				case scope.keys.UP:
+
+					if ( event.ctrlKey || event.metaKey || event.shiftKey ) {
+
+						rotateUp( 2 * Math.PI * scope.rotateSpeed / scope.domElement.clientHeight );
+
+					} else {
+
+						pan( 0, scope.keyPanSpeed );
+
+					}
+
+					needsUpdate = true;
+					break;
+
+				case scope.keys.BOTTOM:
+
+					if ( event.ctrlKey || event.metaKey || event.shiftKey ) {
+
+						rotateUp( - 2 * Math.PI * scope.rotateSpeed / scope.domElement.clientHeight );
+
+					} else {
+
+						pan( 0, - scope.keyPanSpeed );
+
+					}
+
+					needsUpdate = true;
+					break;
+
+				case scope.keys.LEFT:
+
+					if ( event.ctrlKey || event.metaKey || event.shiftKey ) {
+
+						rotateLeft( 2 * Math.PI * scope.rotateSpeed / scope.domElement.clientHeight );
+
+					} else {
+
+						pan( scope.keyPanSpeed, 0 );
+
+					}
+
+					needsUpdate = true;
+					break;
+
+				case scope.keys.RIGHT:
+
+					if ( event.ctrlKey || event.metaKey || event.shiftKey ) {
+
+						rotateLeft( - 2 * Math.PI * scope.rotateSpeed / scope.domElement.clientHeight );
+
+					} else {
+
+						pan( - scope.keyPanSpeed, 0 );
+
+					}
+
+					needsUpdate = true;
+					break;
+
+			}
+
+			if ( needsUpdate ) {
+
+				// prevent the browser from scrolling on cursor keys
+				event.preventDefault();
+
+				scope.update();
+
+			}
+
+
+		}
+
+		function handleTouchStartRotate( event ) {
+
+			if ( pointers.length === 1 ) {
+
+				rotateStart.set( event.pageX, event.pageY );
+
+			} else {
+
+				const position = getSecondPointerPosition( event );
+
+				const x = 0.5 * ( event.pageX + position.x );
+				const y = 0.5 * ( event.pageY + position.y );
+
+				rotateStart.set( x, y );
+
+			}
+
+		}
+
+		function handleTouchStartPan( event ) {
+
+			if ( pointers.length === 1 ) {
+
+				panStart.set( event.pageX, event.pageY );
+
+			} else {
+
+				const position = getSecondPointerPosition( event );
+
+				const x = 0.5 * ( event.pageX + position.x );
+				const y = 0.5 * ( event.pageY + position.y );
+
+				panStart.set( x, y );
+
+			}
+
+		}
+
+		function handleTouchStartDolly( event ) {
+
+			const position = getSecondPointerPosition( event );
+
+			const dx = event.pageX - position.x;
+			const dy = event.pageY - position.y;
+
+			const distance = Math.sqrt( dx * dx + dy * dy );
+
+			dollyStart.set( 0, distance );
+
+		}
+
+		function handleTouchStartDollyPan( event ) {
+
+			if ( scope.enableZoom ) handleTouchStartDolly( event );
+
+			if ( scope.enablePan ) handleTouchStartPan( event );
+
+		}
+
+		function handleTouchStartDollyRotate( event ) {
+
+			if ( scope.enableZoom ) handleTouchStartDolly( event );
+
+			if ( scope.enableRotate ) handleTouchStartRotate( event );
+
+		}
+
+		function handleTouchMoveRotate( event ) {
+
+			if ( pointers.length == 1 ) {
+
+				rotateEnd.set( event.pageX, event.pageY );
+
+			} else {
+
+				const position = getSecondPointerPosition( event );
+
+				const x = 0.5 * ( event.pageX + position.x );
+				const y = 0.5 * ( event.pageY + position.y );
+
+				rotateEnd.set( x, y );
+
+			}
+
+			rotateDelta.subVectors( rotateEnd, rotateStart ).multiplyScalar( scope.rotateSpeed );
+
+			const element = scope.domElement;
+
+			rotateLeft( 2 * Math.PI * rotateDelta.x / element.clientHeight ); // yes, height
+
+			rotateUp( 2 * Math.PI * rotateDelta.y / element.clientHeight );
+
+			rotateStart.copy( rotateEnd );
+
+		}
+
+		function handleTouchMovePan( event ) {
+
+			if ( pointers.length === 1 ) {
+
+				panEnd.set( event.pageX, event.pageY );
+
+			} else {
+
+				const position = getSecondPointerPosition( event );
+
+				const x = 0.5 * ( event.pageX + position.x );
+				const y = 0.5 * ( event.pageY + position.y );
+
+				panEnd.set( x, y );
+
+			}
+
+			panDelta.subVectors( panEnd, panStart ).multiplyScalar( scope.panSpeed );
+
+			pan( panDelta.x, panDelta.y );
+
+			panStart.copy( panEnd );
+
+		}
+
+		function handleTouchMoveDolly( event ) {
+
+			const position = getSecondPointerPosition( event );
+
+			const dx = event.pageX - position.x;
+			const dy = event.pageY - position.y;
+
+			const distance = Math.sqrt( dx * dx + dy * dy );
+
+			dollyEnd.set( 0, distance );
+
+			dollyDelta.set( 0, Math.pow( dollyEnd.y / dollyStart.y, scope.zoomSpeed ) );
+
+			dollyOut( dollyDelta.y );
+
+			dollyStart.copy( dollyEnd );
+
+			const centerX = ( event.pageX + position.x ) * 0.5;
+			const centerY = ( event.pageY + position.y ) * 0.5;
+
+			updateZoomParameters( centerX, centerY );
+
+		}
+
+		function handleTouchMoveDollyPan( event ) {
+
+			if ( scope.enableZoom ) handleTouchMoveDolly( event );
+
+			if ( scope.enablePan ) handleTouchMovePan( event );
+
+		}
+
+		function handleTouchMoveDollyRotate( event ) {
+
+			if ( scope.enableZoom ) handleTouchMoveDolly( event );
+
+			if ( scope.enableRotate ) handleTouchMoveRotate( event );
+
+		}
+
+		//
+		// event handlers - FSM: listen for events and reset state
+		//
+
+		function onPointerDown( event ) {
+
+			if ( scope.enabled === false ) return;
+
+			if ( pointers.length === 0 ) {
+
+				scope.domElement.setPointerCapture( event.pointerId );
+
+				scope.domElement.addEventListener( 'pointermove', onPointerMove );
+				scope.domElement.addEventListener( 'pointerup', onPointerUp );
+
+			}
+
+			//
+
+			addPointer( event );
+
+			if ( event.pointerType === 'touch' ) {
+
+				onTouchStart( event );
+
+			} else {
+
+				onMouseDown( event );
+
+			}
+
+		}
+
+		function onPointerMove( event ) {
+
+			if ( scope.enabled === false ) return;
+
+			if ( event.pointerType === 'touch' ) {
+
+				onTouchMove( event );
+
+			} else {
+
+				onMouseMove( event );
+
+			}
+
+		}
+
+		function onPointerUp( event ) {
+
+			removePointer( event );
+
+			switch ( pointers.length ) {
+
+				case 0:
+
+					scope.domElement.releasePointerCapture( event.pointerId );
+
+					scope.domElement.removeEventListener( 'pointermove', onPointerMove );
+					scope.domElement.removeEventListener( 'pointerup', onPointerUp );
+
+					scope.dispatchEvent( _endEvent );
+
+					state = STATE.NONE;
+
+					break;
+
+				case 1:
+
+					const pointerId = pointers[ 0 ];
+					const position = pointerPositions[ pointerId ];
+
+					// minimal placeholder event - allows state correction on pointer-up
+					onTouchStart( { pointerId: pointerId, pageX: position.x, pageY: position.y } );
+
+					break;
+
+			}
+
+		}
+
+		function onMouseDown( event ) {
+
+			let mouseAction;
+
+			switch ( event.button ) {
+
+				case 0:
+
+					mouseAction = scope.mouseButtons.LEFT;
+					break;
+
+				case 1:
+
+					mouseAction = scope.mouseButtons.MIDDLE;
+					break;
+
+				case 2:
+
+					mouseAction = scope.mouseButtons.RIGHT;
+					break;
+
+				default:
+
+					mouseAction = - 1;
+
+			}
+
+			switch ( mouseAction ) {
+
+				case MOUSE.DOLLY:
+
+					if ( scope.enableZoom === false ) return;
+
+					handleMouseDownDolly( event );
+
+					state = STATE.DOLLY;
+
+					break;
+
+				case MOUSE.ROTATE:
+
+					if ( event.ctrlKey || event.metaKey || event.shiftKey ) {
+
+						if ( scope.enablePan === false ) return;
+
+						handleMouseDownPan( event );
+
+						state = STATE.PAN;
+
+					} else {
+
+						if ( scope.enableRotate === false ) return;
+
+						handleMouseDownRotate( event );
+
+						state = STATE.ROTATE;
+
+					}
+
+					break;
+
+				case MOUSE.PAN:
+
+					if ( event.ctrlKey || event.metaKey || event.shiftKey ) {
+
+						if ( scope.enableRotate === false ) return;
+
+						handleMouseDownRotate( event );
+
+						state = STATE.ROTATE;
+
+					} else {
+
+						if ( scope.enablePan === false ) return;
+
+						handleMouseDownPan( event );
+
+						state = STATE.PAN;
+
+					}
+
+					break;
+
+				default:
+
+					state = STATE.NONE;
+
+			}
+
+			if ( state !== STATE.NONE ) {
+
+				scope.dispatchEvent( _startEvent );
+
+			}
+
+		}
+
+		function onMouseMove( event ) {
+
+			switch ( state ) {
+
+				case STATE.ROTATE:
+
+					if ( scope.enableRotate === false ) return;
+
+					handleMouseMoveRotate( event );
+
+					break;
+
+				case STATE.DOLLY:
+
+					if ( scope.enableZoom === false ) return;
+
+					handleMouseMoveDolly( event );
+
+					break;
+
+				case STATE.PAN:
+
+					if ( scope.enablePan === false ) return;
+
+					handleMouseMovePan( event );
+
+					break;
+
+			}
+
+		}
+
+		function onMouseWheel( event ) {
+
+			if ( scope.enabled === false || scope.enableZoom === false || state !== STATE.NONE ) return;
+
+			event.preventDefault();
+
+			scope.dispatchEvent( _startEvent );
+
+			handleMouseWheel( customWheelEvent( event ) );
+
+			scope.dispatchEvent( _endEvent );
+
+		}
+
+		function customWheelEvent( event ) {
+
+			const mode = event.deltaMode;
+
+			// minimal wheel event altered to meet delta-zoom demand
+			const newEvent = {
+				clientX: event.clientX,
+				clientY: event.clientY,
+				deltaY: event.deltaY,
+			};
+
+			switch ( mode ) {
+
+				case 1: // LINE_MODE
+					newEvent.deltaY *= 16;
+					break;
+
+				case 2: // PAGE_MODE
+					newEvent.deltaY *= 100;
+					break;
+
+			}
+
+			// detect if event was triggered by pinching
+			if ( event.ctrlKey && ! controlActive ) {
+
+				newEvent.deltaY *= 10;
+
+			}
+
+			return newEvent;
+
+		}
+
+		function interceptControlDown( event ) {
+
+			if ( event.key === 'Control' ) {
+
+				controlActive = true;
+
+
+				const document = scope.domElement.getRootNode(); // offscreen canvas compatibility
+
+				document.addEventListener( 'keyup', interceptControlUp, { passive: true, capture: true } );
+
+			}
+
+		}
+
+		function interceptControlUp( event ) {
+
+			if ( event.key === 'Control' ) {
+
+				controlActive = false;
+
+
+				const document = scope.domElement.getRootNode(); // offscreen canvas compatibility
+
+				document.removeEventListener( 'keyup', interceptControlUp, { passive: true, capture: true } );
+
+			}
+
+		}
+
+		function onKeyDown( event ) {
+
+			if ( scope.enabled === false || scope.enablePan === false ) return;
+
+			handleKeyDown( event );
+
+		}
+
+		function onTouchStart( event ) {
+
+			trackPointer( event );
+
+			switch ( pointers.length ) {
+
+				case 1:
+
+					switch ( scope.touches.ONE ) {
+
+						case TOUCH.ROTATE:
+
+							if ( scope.enableRotate === false ) return;
+
+							handleTouchStartRotate( event );
+
+							state = STATE.TOUCH_ROTATE;
+
+							break;
+
+						case TOUCH.PAN:
+
+							if ( scope.enablePan === false ) return;
+
+							handleTouchStartPan( event );
+
+							state = STATE.TOUCH_PAN;
+
+							break;
+
+						default:
+
+							state = STATE.NONE;
+
+					}
+
+					break;
+
+				case 2:
+
+					switch ( scope.touches.TWO ) {
+
+						case TOUCH.DOLLY_PAN:
+
+							if ( scope.enableZoom === false && scope.enablePan === false ) return;
+
+							handleTouchStartDollyPan( event );
+
+							state = STATE.TOUCH_DOLLY_PAN;
+
+							break;
+
+						case TOUCH.DOLLY_ROTATE:
+
+							if ( scope.enableZoom === false && scope.enableRotate === false ) return;
+
+							handleTouchStartDollyRotate( event );
+
+							state = STATE.TOUCH_DOLLY_ROTATE;
+
+							break;
+
+						default:
+
+							state = STATE.NONE;
+
+					}
+
+					break;
+
+				default:
+
+					state = STATE.NONE;
+
+			}
+
+			if ( state !== STATE.NONE ) {
+
+				scope.dispatchEvent( _startEvent );
+
+			}
+
+		}
+
+		function onTouchMove( event ) {
+
+			trackPointer( event );
+
+			switch ( state ) {
+
+				case STATE.TOUCH_ROTATE:
+
+					if ( scope.enableRotate === false ) return;
+
+					handleTouchMoveRotate( event );
+
+					scope.update();
+
+					break;
+
+				case STATE.TOUCH_PAN:
+
+					if ( scope.enablePan === false ) return;
+
+					handleTouchMovePan( event );
+
+					scope.update();
+
+					break;
+
+				case STATE.TOUCH_DOLLY_PAN:
+
+					if ( scope.enableZoom === false && scope.enablePan === false ) return;
+
+					handleTouchMoveDollyPan( event );
+
+					scope.update();
+
+					break;
+
+				case STATE.TOUCH_DOLLY_ROTATE:
+
+					if ( scope.enableZoom === false && scope.enableRotate === false ) return;
+
+					handleTouchMoveDollyRotate( event );
+
+					scope.update();
+
+					break;
+
+				default:
+
+					state = STATE.NONE;
+
+			}
+
+		}
+
+		function onContextMenu( event ) {
+
+			if ( scope.enabled === false ) return;
+
+			event.preventDefault();
+
+		}
+
+		function addPointer( event ) {
+
+			pointers.push( event.pointerId );
+
+		}
+
+		function removePointer( event ) {
+
+			delete pointerPositions[ event.pointerId ];
+
+			for ( let i = 0; i < pointers.length; i ++ ) {
+
+				if ( pointers[ i ] == event.pointerId ) {
+
+					pointers.splice( i, 1 );
+					return;
+
+				}
+
+			}
+
+		}
+
+		function trackPointer( event ) {
+
+			let position = pointerPositions[ event.pointerId ];
+
+			if ( position === undefined ) {
+
+				position = new Vector2();
+				pointerPositions[ event.pointerId ] = position;
+
+			}
+
+			position.set( event.pageX, event.pageY );
+
+		}
+
+		function getSecondPointerPosition( event ) {
+
+			const pointerId = ( event.pointerId === pointers[ 0 ] ) ? pointers[ 1 ] : pointers[ 0 ];
+
+			return pointerPositions[ pointerId ];
+
+		}
+
+		//
+
+		scope.domElement.addEventListener( 'contextmenu', onContextMenu );
+
+		scope.domElement.addEventListener( 'pointerdown', onPointerDown );
+		scope.domElement.addEventListener( 'pointercancel', onPointerUp );
+		scope.domElement.addEventListener( 'wheel', onMouseWheel, { passive: false } );
+
+		const document = scope.domElement.getRootNode(); // offscreen canvas compatibility
+
+		document.addEventListener( 'keydown', interceptControlDown, { passive: true, capture: true } );
+
+		// force an update at start
+
+		this.update();
+
+	}
+
+}
+
+  return OrbitControls;
+})();
+
+// Bridge standard navigation to the model's automatic fit without discarding
+// the user's target offset. This adapter does not affect simulation kinematics.
+const createViewportNavigation = (camera, canvas, trackedCenter, initialFraming, framingForView) => {
+  const offset = new THREE.Vector3();
+  const previousCenter = new THREE.Vector3();
+  const centerDelta = new THREE.Vector3();
+  const spherical = new THREE.Spherical();
+  const setDistanceLimits = framing => {
+    controls.minDistance = Math.max(framing.minRadius, framing.idealRadius * 0.42);
+    controls.maxDistance = Math.min(framing.maxRadius, framing.idealRadius * 2.4);
+  };
+  camera.near = 0.08;
+  camera.far = 260;
+  camera.updateProjectionMatrix();
+  camera.position.copy(trackedCenter).add(offset.setFromSphericalCoords(initialFraming.idealRadius, 1.05, 0.62));
+  camera.lookAt(trackedCenter);
+  const controls = new OrbitControls(camera, canvas);
+  controls.target.copy(trackedCenter);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.1;
+  controls.screenSpacePanning = true;
+  controls.minPolarAngle = 0.15;
+  controls.maxPolarAngle = Math.PI - 0.15;
+  setDistanceLimits(initialFraming);
+  controls.update();
+  camera.updateMatrixWorld();
+  let previousDistance = controls.getDistance();
+  let userZoomRatio = 1;
+  let applyingFraming = false;
+  let interacting = false;
+  let preset = null;
+  const onChange = () => {
+    const distance = controls.getDistance();
+    // Pan and orbit keep the distance unchanged. Record only actual user
+    // dolly changes, so automatic fitting cannot turn into cumulative zoom.
+    if (!applyingFraming && previousDistance > 0
+      && Math.abs(distance - previousDistance) > 1e-7 * Math.max(1, distance)) {
+      userZoomRatio = THREE.MathUtils.clamp(userZoomRatio * distance / previousDistance, 0.42, 2.4);
+    }
+    previousDistance = distance;
+  };
+  const onStart = () => { interacting = true; preset = null; };
+  const onEnd = () => { interacting = false; };
+  controls.addEventListener("change", onChange);
+  controls.addEventListener("start", onStart);
+  controls.addEventListener("end", onEnd);
+  const setPreset = mode => {
+    applyingFraming = true;
+    try {
+      // Flush damping before a deliberate reset, so the previous drag cannot
+      // continue moving the target after the new preset has been selected.
+      const damping = controls.enableDamping;
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = damping;
+      centerDelta.subVectors(trackedCenter, controls.target);
+      controls.target.copy(trackedCenter);
+      camera.position.add(centerDelta);
+      userZoomRatio = 1;
+      interacting = false;
+      preset = mode === "top" ? { theta: Math.PI / 2, phi: Math.PI / 2 - 0.08 }
+        : mode === "cutaway" ? { theta: 0.85, phi: 1.12 } : { theta: 0.62, phi: 1.05 };
+      previousDistance = controls.getDistance();
+    } finally {
+      applyingFraming = false;
+    }
+  };
+  const update = (targetCenter, dt) => {
+    applyingFraming = true;
+    try {
+      // OrbitControls handles mouse/touch input and its own damping once per
+      // frame. Automatic changes below preserve that resulting orientation.
+      controls.update();
+      spherical.setFromVector3(offset.subVectors(camera.position, controls.target));
+      if (!interacting) {
+        previousCenter.copy(trackedCenter);
+        trackedCenter.lerp(targetCenter, Math.min(1, dt * 10));
+        centerDelta.subVectors(trackedCenter, previousCenter);
+        // Translate both together: controls.target - trackedCenter is the
+        // persistent manual pan, including when wing length/settings change.
+        controls.target.add(centerDelta);
+        camera.position.add(centerDelta);
+        if (preset) {
+          const delta = Math.atan2(Math.sin(preset.theta - spherical.theta), Math.cos(preset.theta - spherical.theta));
+          const ease = Math.min(1, dt * 8);
+          spherical.theta += delta * ease;
+          spherical.phi += (preset.phi - spherical.phi) * ease;
+          if (Math.abs(delta) < 1e-5 && Math.abs(preset.phi - spherical.phi) < 1e-5) {
+            spherical.theta = preset.theta;
+            spherical.phi = preset.phi;
+            preset = null;
+          }
+        }
+      }
+      const framing = framingForView(spherical.theta, spherical.phi);
+      if (!interacting) {
+        setDistanceLimits(framing);
+        const targetDistance = THREE.MathUtils.clamp(framing.idealRadius * userZoomRatio,
+          controls.minDistance, controls.maxDistance);
+        const distance = controls.getDistance();
+        // Fit outward immediately; ease inward, retaining the user's zoom.
+        const nextDistance = targetDistance > distance ? targetDistance
+          : distance + (targetDistance - distance) * Math.min(1, dt * 10);
+        camera.position.copy(controls.target)
+          .add(offset.setFromSphericalCoords(nextDistance, spherical.phi, spherical.theta));
+        camera.lookAt(controls.target);
+      }
+      const far = Math.max(260, controls.getDistance() + framing.depthBehindCenter
+        + controls.target.distanceTo(trackedCenter) + 5);
+      if (Math.abs(camera.far - far) > 0.1) {
+        camera.far = far;
+        camera.updateProjectionMatrix();
+      }
+      camera.updateMatrixWorld();
+      previousDistance = controls.getDistance();
+    } finally {
+      applyingFraming = false;
+    }
+  };
+  const dispose = () => {
+    controls.removeEventListener("change", onChange);
+    controls.removeEventListener("start", onStart);
+    controls.removeEventListener("end", onEnd);
+    controls.dispose();
+  };
+  return { controls, update, setPreset, dispose };
+};
+// End viewport navigation.
+
 true              &&(function polyfill() {
 	const relList = document.createElement("link").relList;
 	if (relList && relList.supports && relList.supports("modulepreload")) return;
@@ -1300,9 +2956,43 @@ function FallbackComponent() {
 function App() {
   return /* @__PURE__ */ jsx(ErrorBoundary, { FallbackComponent, children: /* @__PURE__ */ jsx(Widget, {}) });
 }
+// Blade-like planform from the supplied wing references. Widths are metres;
+// the outer 15% tapers to half chord while only the span is adjustable.
+const wingPlanform = Object.freeze({
+  chordMeters: 0.40,
+  rootChordMeters: 0.08,
+  rootTransitionMeters: 0.12,
+  tipChordMeters: 0.20,
+  tipTransitionFraction: 0.15,
+  camberFraction: 0.035
+});
+const buildWingSections = (lengthMeters, segments) => {
+  const tipSegments = Math.max(2, Math.round(segments * wingPlanform.tipTransitionFraction));
+  const tipStartRow = segments - tipSegments;
+  const tipStartFraction = 1 - wingPlanform.tipTransitionFraction;
+  return Array.from({ length: segments + 1 }, (_, i) => {
+    if (i === 0) return { fraction: 0, chordMeters: wingPlanform.rootChordMeters };
+    if (i <= tipStartRow) {
+      const stationMeters = wingPlanform.rootTransitionMeters
+        + (lengthMeters * tipStartFraction - wingPlanform.rootTransitionMeters)
+          * (i - 1) / (tipStartRow - 1);
+      return { fraction: stationMeters / lengthMeters, chordMeters: wingPlanform.chordMeters };
+    }
+    const t = (i - tipStartRow) / tipSegments;
+    return { fraction: tipStartFraction + wingPlanform.tipTransitionFraction * t,
+      chordMeters: wingPlanform.chordMeters + (wingPlanform.tipChordMeters - wingPlanform.chordMeters) * t };
+  });
+};
+const computeWingAreaSquareMeters = lengthMeters => wingPlanform.chordMeters * lengthMeters
+  - 0.5 * (wingPlanform.chordMeters - wingPlanform.rootChordMeters) * wingPlanform.rootTransitionMeters
+  - 0.5 * (wingPlanform.chordMeters - wingPlanform.tipChordMeters)
+    * wingPlanform.tipTransitionFraction * lengthMeters;
+// Normalize the legacy coefficients using the previous tapered 1 m wing's
+// projected mesh area. This is a comparative baseline, not a measured calibration.
+const forceReferenceWingAreaSquareMeters = 0.18968354189509154;
 function Widget() {
   const [flapFreq, setFlapFreq] = useState(8);
-  const [wingLengthScale, setWingLengthScale] = useState(1);
+  const [wingLengthMeters, setWingLengthMeters] = useState(1);
   const [thrustLimitGrams, setThrustLimitGrams] = useState(450);
   const [forwardVel, setForwardVel] = useState(0);
   const [climbVel, setClimbVel] = useState(0);
@@ -1318,12 +3008,13 @@ function Widget() {
     pitchDeg: 0,
     engagedIndex: 0,
     thrustGrams: 0,
-    wingRootLoadGrams: 0
+    wingRootLoadGrams: 0,
+    wingTipSpeedMps: 0
   });
   const canvasRef = useRef(null);
   const isPlayingRef = useRef(isPlaying);
   const flapFreqRef = useRef(flapFreq);
-  const wingLengthScaleRef = useRef(wingLengthScale);
+  const wingLengthMetersRef = useRef(wingLengthMeters);
   const thrustLimitGramsRef = useRef(thrustLimitGrams);
   const featherPitchRef = useRef(22);
   const forwardVelRef = useRef(forwardVel);
@@ -1349,15 +3040,15 @@ function Widget() {
     thrustLimitGramsRef.current = thrustLimitGrams;
   }, [thrustLimitGrams]);
   useEffect(() => {
-    wingLengthScaleRef.current = wingLengthScale;
+    wingLengthMetersRef.current = wingLengthMeters;
     const { wingSpanGroup, battenMeshes } = sceneObjectsRef.current;
     if (wingSpanGroup) {
-      wingSpanGroup.scale.set(wingLengthScale, 1, 1);
+      wingSpanGroup.scale.set(wingLengthMeters, 1, 1);
       battenMeshes.forEach((batten) => {
-        batten.scale.set(1 / wingLengthScale, 1, 1);
+        batten.scale.set(1 / wingLengthMeters, 1, 1);
       });
     }
-  }, [wingLengthScale]);
+  }, [wingLengthMeters]);
   useEffect(() => {
     forwardVelRef.current = forwardVel;
   }, [forwardVel]);
@@ -1538,6 +3229,17 @@ function Widget() {
       metalness: 0,
       side: THREE.DoubleSide
     });
+    // The mesh's front faces are the upper (+Y) surface in its neutral pose.
+    // Tint that physical side light sky blue; retain the original blue underneath.
+    // One shared material preserves cutaway opacity and elastic deformation.
+    const wingTopColor = new THREE.Color(0xb9ddf2);
+    matWing.onBeforeCompile = (shader) => {
+      shader.uniforms.wingTopColor = { value: wingTopColor };
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform vec3 wingTopColor;")
+        .replace("#include <color_fragment>", "#include <color_fragment>\nif (gl_FrontFacing) diffuseColor.rgb = wingTopColor;");
+    };
+    matWing.customProgramCacheKey = () => "wing-light-blue-top-blue-bottom-v1";
     sceneObjectsRef.current.housingMat = matHousing;
     sceneObjectsRef.current.socketMat = matHousingDark;
     sceneObjectsRef.current.wingMat = matWing;
@@ -1618,10 +3320,13 @@ function Widget() {
     wingRootCollar.position.set(sphereRadius + 0.12, 0, 0);
     ballJointGroup.add(wingRootCollar);
     const baseWingLength = 3.25;
+    // The existing 1x illustration is a 1 m wing. Retain its proportions and
+    // camera scale while converting motion/load calculations to metres.
+    const sceneUnitsPerMeter = baseWingLength;
     const wingSpanRootX = sphereRadius + 0.25;
     const wingSpanGroup = new THREE.Group();
     wingSpanGroup.position.set(wingSpanRootX, 0, 0);
-    wingSpanGroup.scale.set(wingLengthScaleRef.current, 1, 1);
+    wingSpanGroup.scale.set(wingLengthMetersRef.current, 1, 1);
     ballJointGroup.add(wingSpanGroup);
     sceneObjectsRef.current.wingSpanGroup = wingSpanGroup;
     const leadingSpar = new THREE.Mesh(
@@ -1631,43 +3336,39 @@ function Widget() {
     leadingSpar.rotation.z = -Math.PI / 2;
     leadingSpar.position.set(baseWingLength / 2, 0, 0);
     wingSpanGroup.add(leadingSpar);
-    const spanSegs = 28;
+    const spanSegs = 32;
     const chordSegs = 8;
     const wingGeo = new THREE.PlaneGeometry(baseWingLength, 1, spanSegs, chordSegs);
     const wingPosAttr = wingGeo.attributes.position;
+    const wingChordFractions = new Float32Array(wingPosAttr.count);
+    let sectionLengthMeters = wingLengthMetersRef.current;
+    let wingSections = buildWingSections(sectionLengthMeters, spanSegs);
     for (let i = 0; i < wingPosAttr.count; i++) {
-      const x = wingPosAttr.getX(i) + baseWingLength / 2;
-      const vNorm = 0.5 - wingPosAttr.getY(i);
-      const u = THREE.MathUtils.clamp(x / baseWingLength, 0, 1);
-      let chordAtU;
-      if (u < 0.04) {
-        chordAtU = u / 0.04 * 0.85;
-      } else {
-        const s = (u - 0.04) / 0.96;
-        chordAtU = 0.85 * Math.pow(Math.max(0, 1 - Math.pow(s, 1.85)), 0.62);
-      }
-      const z = vNorm * chordAtU;
-      const camber = 0.035 * Math.sin(Math.PI * vNorm) * chordAtU * (1 - 0.45 * u);
-      wingPosAttr.setXYZ(i, x, camber, z);
+      const section = wingSections[i % (spanSegs + 1)];
+      const fraction = 0.5 - wingPosAttr.getY(i);
+      wingChordFractions[i] = fraction;
+      const chord = section.chordMeters * sceneUnitsPerMeter;
+      wingPosAttr.setXYZ(i, section.fraction * baseWingLength,
+        wingPlanform.camberFraction * Math.sin(Math.PI * fraction) * chord,
+        fraction * chord);
     }
     wingGeo.computeVertexNormals();
-    const wingBasePositions = new Float32Array(wingPosAttr.array);
     const wingMembrane = new THREE.Mesh(wingGeo, matWing);
     wingMembrane.position.set(0, 0, 0);
     wingSpanGroup.add(wingMembrane);
     const sparPosAttr = leadingSpar.geometry.attributes.position;
     const sparBasePositions = new Float32Array(sparPosAttr.array);
     const battenMeshes = [];
-    const battenSpans = [0.8, 1.65, 2.45];
+    const battenSpans = [0.25, 0.5, 0.75].map(fraction => fraction * baseWingLength);
     battenSpans.forEach((bx, idx) => {
-      const chord = 0.85 - idx * 0.15;
+      const chord = wingPlanform.chordMeters * sceneUnitsPerMeter;
       const batten = new THREE.Mesh(
         new THREE.CylinderGeometry(0.018, 0.024, chord, 10),
         matSpar
       );
       batten.rotation.x = Math.PI / 2;
-      batten.position.set(bx, 0.01, chord / 2);
-      batten.scale.set(1 / wingLengthScaleRef.current, 1, 1);
+      batten.position.set(bx, wingPlanform.camberFraction * chord + 0.01, chord / 2);
+      batten.scale.set(1 / wingLengthMetersRef.current, 1, 1);
       wingSpanGroup.add(batten);
       battenMeshes.push(batten);
     });
@@ -1683,13 +3384,20 @@ function Widget() {
       };
     };
     const applyWingAeroelastics = (tipBendY, tipSweepZ, tipTwistRad) => {
+      if (sectionLengthMeters !== wingLengthMetersRef.current) {
+        sectionLengthMeters = wingLengthMetersRef.current;
+        wingSections = buildWingSections(sectionLengthMeters, spanSegs);
+      }
       const wArr = wingPosAttr.array;
       for (let i = 0; i < wingPosAttr.count; i++) {
         const idx3 = i * 3;
-        const bx = wingBasePositions[idx3];
-        const by = wingBasePositions[idx3 + 1];
-        const bz = wingBasePositions[idx3 + 2];
-        const u = bx / baseWingLength;
+        const section = wingSections[i % (spanSegs + 1)];
+        const u = section.fraction;
+        const chord = section.chordMeters * sceneUnitsPerMeter;
+        const fraction = wingChordFractions[i];
+        const bx = u * baseWingLength;
+        const by = wingPlanform.camberFraction * Math.sin(Math.PI * fraction) * chord;
+        const bz = fraction * chord;
         const { dy, dz, twist } = evalAeroelasticDeflection(
           u,
           tipBendY,
@@ -1728,7 +3436,7 @@ function Widget() {
       battenSpans.forEach((bx, idx) => {
         const batten = battenMeshes[idx];
         if (!batten) return;
-        const chord = 0.85 - idx * 0.15;
+        const chord = wingPlanform.chordMeters * sceneUnitsPerMeter;
         const u = bx / baseWingLength;
         const { dy, dz, twist } = evalAeroelasticDeflection(
           u,
@@ -1737,10 +3445,11 @@ function Widget() {
           tipTwistRad
         );
         const halfChord = chord / 2;
+        const baseY = wingPlanform.camberFraction * chord + 0.01;
         batten.position.set(
           bx,
-          0.01 + dy - halfChord * Math.sin(twist),
-          dz + halfChord * Math.cos(twist)
+          dy + baseY * Math.cos(twist) - halfChord * Math.sin(twist),
+          dz + baseY * Math.sin(twist) + halfChord * Math.cos(twist)
         );
         batten.rotation.set(Math.PI / 2 + twist, 0, 0);
       });
@@ -2060,18 +3769,22 @@ function Widget() {
       });
     });
     const wingTipLocal = new THREE.Vector3(
-      wingSpanRootX + baseWingLength * wingLengthScaleRef.current,
+      wingSpanRootX + baseWingLength * wingLengthMetersRef.current,
       0,
       0
     );
     const tempQuat = new THREE.Quaternion();
     const tempEuler = new THREE.Euler();
-    const computeThrustLimitEnvelope = (vx, vz, freqHz, spanScale, limitGrams) => {
+    const computeThrustLimitEnvelope = (vx, vz, freqHz, wingLengthMeters, limitGrams) => {
+      // Semi-empirical force law: scale by actual planform area, including
+      // root and tip transitions, instead of assuming force follows span alone.
+      // Coefficients remain unvalidated; this is not an airfoil force solver.
+      const areaScale = computeWingAreaSquareMeters(wingLengthMeters) / forceReferenceWingAreaSquareMeters;
       const freqScale = 0.65 + freqHz / 8 * 0.35;
       // World velocity is (0, climb, -forward). The displayed thrust is the
       // opposite reaction applied to the air, not the force acting on the wing.
-      const forwardThrustGrams = (Math.abs(vx) * 14.5 + vx * vx * 1.6) * freqScale * spanScale;
-      const verticalThrustGrams = (Math.abs(vz) * 21 + vz * vz * 2.1) * freqScale * spanScale;
+      const forwardThrustGrams = (Math.abs(vx) * 14.5 + vx * vx * 1.6) * freqScale * areaScale;
+      const verticalThrustGrams = (Math.abs(vz) * 21 + vz * vz * 2.1) * freqScale * areaScale;
       const maneuverThrustGrams = Math.hypot(forwardThrustGrams, verticalThrustGrams);
       // Preserve the empirical force magnitude, including for diagonal flight,
       // while keeping its direction exactly opposite the world velocity.
@@ -2111,8 +3824,8 @@ function Widget() {
     const sweepProfileCache = new Map();
     const aeroelasticCycleCache = new Map();
     const zeroElasticState = { tipBendY: 0, tipSweepZ: 0, tipTwistRad: 0 };
-    const computeKinematics = (phase, pitchAmpDeg, vx, vz, freqHz = flapFreqRef.current, spanScale = wingLengthScaleRef.current, limitGrams = thrustLimitGramsRef.current, sweepProfile = null, elasticOverride = null) => {
-      const profile = sweepProfile || getSweepProfile(pitchAmpDeg, vx, vz, freqHz, spanScale, limitGrams);
+    const computeKinematics = (phase, pitchAmpDeg, vx, vz, freqHz = flapFreqRef.current, wingLengthMeters = wingLengthMetersRef.current, limitGrams = thrustLimitGramsRef.current, sweepProfile = null, elasticOverride = null) => {
+      const profile = sweepProfile || getSweepProfile(pitchAmpDeg, vx, vz, freqHz, wingLengthMeters, limitGrams);
       const flowDirection = vx < 0 ? -1 : 1;
       const strokeDirection = vz < 0 ? -1 : 1;
       // Reparameterize TIME, not the spatial 2:1 Lissajous curve. The powered
@@ -2129,11 +3842,11 @@ function Widget() {
         vx,
         vz,
         freqHz,
-        spanScale,
+        wingLengthMeters,
         limitGrams
       );
       const speedNorm = THREE.MathUtils.clamp(Math.hypot(vx / 5, vz / 4), 0, 1);
-      const hoverSpanAtten = Math.pow(Math.max(1, spanScale), -0.72);
+      const hoverSpanAtten = Math.pow(Math.max(1, wingLengthMeters), -0.72);
       const spanPatternScale = THREE.MathUtils.lerp(hoverSpanAtten, 1, speedNorm);
       const effectiveAmpScale = ampScale * spanPatternScale;
       const strokeAmpDeg = THREE.MathUtils.clamp(
@@ -2152,7 +3865,7 @@ function Widget() {
       const baseSweepRad = flowDirection * THREE.MathUtils.degToRad(sweepAmpDeg) * Math.sin(2 * strokePhase);
       const strokeRad = rawFlapRad * Math.cos(strokePlaneTilt);
       const sweepRad = baseSweepRad - rawFlapRad * Math.sin(strokePlaneTilt);
-      const rRef = wingSpanRootX + 0.72 * baseWingLength * spanScale;
+      const rRef = (wingSpanRootX + 0.72 * baseWingLength * wingLengthMeters) / sceneUnitsPerMeter;
       const cycleOmega = 2 * Math.PI * Math.max(2, freqHz);
       const omegaEff = cycleOmega * phaseRate;
       const dRawFlapDt = THREE.MathUtils.degToRad(strokeAmpDeg) * Math.cos(strokePhase) * omegaEff;
@@ -2190,8 +3903,8 @@ function Widget() {
       // force colors and random-access framing queries. Queries do not advance
       // a mutable solver or depend on render frame rate.
       const elastic = elasticOverride || sampleAeroelasticCycle(
-        getAeroelasticCycle(pitchAmpDeg, Math.abs(vx), vz, freqHz, spanScale, limitGrams, profile),
-        phase, freqHz, spanScale
+        getAeroelasticCycle(pitchAmpDeg, Math.abs(vx), vz, freqHz, wingLengthMeters, limitGrams, profile),
+        phase, freqHz, wingLengthMeters
       );
       // The reversed spar-leading blade has mirrored local bend/twist axes.
       const tipBendY = elastic.tipBendY * flowDirection;
@@ -2202,7 +3915,7 @@ function Widget() {
       // feathering and an arbitrary pitch clamp both distort sectional AoA.
       const referenceSpan = 0.72;
       const twist = tipTwistRad * Math.pow(referenceSpan, 1.35);
-      const bendSlope = (3 * referenceSpan - 1.5 * referenceSpan * referenceSpan) / (baseWingLength * spanScale);
+      const bendSlope = (3 * referenceSpan - 1.5 * referenceSpan * referenceSpan) / (baseWingLength * wingLengthMeters);
       const normalSlope = tipBendY * bendSlope * Math.cos(twist) + tipSweepZ * bendSlope * Math.sin(twist);
       const normalLength = Math.hypot(1, normalSlope);
       const normalX = -normalSlope / normalLength;
@@ -2243,7 +3956,8 @@ function Widget() {
         const requestedAoA = targetAoADeg;
         let weightedAoA = 0;
         let totalWeight = 0;
-        for (const scale of [0.25, 0.5, 0.75, 1]) {
+        // Freestream-dominated motion can require very shallow powered AoA.
+        for (const scale of [0.0625, 0.125, 0.25, 0.5, 0.75, 1]) {
           const candidateAoA = requestedAoA * scale;
           const contribution = Math.max(0, usefulReaction(solveSectionAngle(candidateAoA)));
           const weight = contribution * contribution;
@@ -2279,13 +3993,23 @@ function Widget() {
         powerBlend
       };
     };
-    const createAeroelasticSystem = (spanScale, stiffnessScale = 1, dampingScale = 1, coupling = 0.12) => {
+    const computeWingTipAirspeed = (before, after, frequency, phaseStep, forward, climb) => {
+      // Samples are model-space tip positions. Convert the phase derivative
+      // to physical m/s; visual playback rate and pause do not change it.
+      const factor = 2 * Math.PI * frequency / (2 * phaseStep * sceneUnitsPerMeter);
+      return Math.hypot(
+        (after.x - before.x) * factor,
+        (after.y - before.y) * factor + climb,
+        (after.z - before.z) * factor - forward
+      );
+    };
+    const createAeroelasticSystem = (wingLengthMeters, stiffnessScale = 1, dampingScale = 1, coupling = 0.12) => {
       // Relative modal parameters for a stiff composite concept wing; these
       // are not measured carbon-fiber laminate or full-size beam properties.
       // Coordinates: tip bend/span, elastic twist (rad), tip sweep/span.
       const mass = [1, 0.18, 0.7];
-      const frequencies = [100 / Math.pow(spanScale, 0.2),
-        140 / Math.pow(spanScale, 0.15), 120 / Math.pow(spanScale, 0.18)];
+      const frequencies = [100 / Math.pow(wingLengthMeters, 0.2),
+        140 / Math.pow(wingLengthMeters, 0.15), 120 / Math.pow(wingLengthMeters, 0.18)];
       const stiffness = frequencies.map((frequency, i) =>
         mass[i] * Math.pow(2 * Math.PI * frequency, 2) * stiffnessScale);
       const damping = stiffness.map((value, i) =>
@@ -2324,17 +4048,17 @@ function Widget() {
         v[0] = v0 + h * a[0]; v[1] = v1 + h * a[1]; v[2] = v2 + h * a[2];
       };
     };
-    const getAeroelasticCycle = (pitchAmpDeg, forward, climb, frequency, spanScale, limitGrams, profile) => {
-      const key = [pitchAmpDeg, forward, climb, frequency, spanScale, limitGrams, profile.amplitude].join(",");
+    const getAeroelasticCycle = (pitchAmpDeg, forward, climb, frequency, wingLengthMeters, limitGrams, profile) => {
+      const key = [pitchAmpDeg, forward, climb, frequency, wingLengthMeters, limitGrams, profile.amplitude].join(",");
       if (aeroelasticCycleCache.has(key)) return aeroelasticCycleCache.get(key);
       const samples = 128;
       const cycle = { samples, positions: new Float64Array(samples * 3), velocities: new Float64Array(samples * 3) };
       if (limitGrams > 0) {
-        const dt = 1 / (frequency * samples), length = baseWingLength * spanScale;
+        const dt = 1 / (frequency * samples), length = wingLengthMeters;
         const nominal = [];
         for (let i = 0; i < samples; i++) {
           nominal.push(computeKinematics(i / samples * 2 * Math.PI,
-            pitchAmpDeg, forward, climb, frequency, spanScale, limitGrams, profile, zeroElasticState));
+            pitchAmpDeg, forward, climb, frequency, wingLengthMeters, limitGrams, profile, zeroElasticState));
         }
         const loads = [];
         // Linearized aerodynamic and inertial excitation around the nominal
@@ -2347,7 +4071,7 @@ function Widget() {
             -Math.sin(kin.pitchRad) * sy + Math.cos(kin.pitchRad) * sz];
         };
         const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
-        const system = createAeroelasticSystem(spanScale);
+        const system = createAeroelasticSystem(wingLengthMeters);
         for (let i = 0; i < samples; i++) {
           const kin = nominal[i], before = nominal[(i + samples - 1) % samples], after = nominal[(i + 1) % samples];
           const acceleration = localYZ(kin,
@@ -2383,7 +4107,7 @@ function Widget() {
       aeroelasticCycleCache.set(key, cycle);
       return cycle;
     };
-    const sampleAeroelasticCycle = (cycle, phase, frequency, spanScale) => {
+    const sampleAeroelasticCycle = (cycle, phase, frequency, wingLengthMeters) => {
       const index = ((phase / (2 * Math.PI) % 1) + 1) % 1 * cycle.samples;
       const i = Math.floor(index), next = (i + 1) % cycle.samples, t = index - i;
       const dt = 1 / (frequency * cycle.samples);
@@ -2392,14 +4116,14 @@ function Widget() {
       const q = [0, 1, 2].map(mode => h00 * cycle.positions[i * 3 + mode]
         + h10 * dt * cycle.velocities[i * 3 + mode]
         + h01 * cycle.positions[next * 3 + mode] + h11 * dt * cycle.velocities[next * 3 + mode]);
-      const length = baseWingLength * spanScale;
+      const length = baseWingLength * wingLengthMeters;
       return { tipBendY: q[0] * length, tipTwistRad: q[1], tipSweepZ: q[2] * length };
     };
-    const evaluateSectionReaction = (kinematics, spanScale) => {
+    const evaluateSectionReaction = (kinematics, wingLengthMeters) => {
       const referenceSpan = 0.72;
       const twist = kinematics.tipTwistRad * Math.pow(referenceSpan, 1.35);
       const bendSlope = (3 * referenceSpan - 1.5 * referenceSpan * referenceSpan)
-        / (baseWingLength * spanScale);
+        / (baseWingLength * wingLengthMeters);
       const normal = new THREE.Vector3(
         -kinematics.tipBendY * bendSlope * Math.cos(twist)
           - kinematics.tipSweepZ * bendSlope * Math.sin(twist),
@@ -2413,11 +4137,11 @@ function Widget() {
         airSpeed: air.length()
       };
     };
-    const getSweepProfile = (pitchAmpDeg, vx, vz, freqHz, spanScale, limitGrams) => {
+    const getSweepProfile = (pitchAmpDeg, vx, vz, freqHz, wingLengthMeters, limitGrams) => {
       // Solve once per settings change, outside the animation's phase loop.
       // Canonical positive forward speed guarantees mirrored reverse gaits.
       const forward = Math.abs(vx);
-      const key = [pitchAmpDeg, forward, vz, freqHz, spanScale, limitGrams].join(",");
+      const key = [pitchAmpDeg, forward, vz, freqHz, wingLengthMeters, limitGrams].join(",");
       if (sweepProfileCache.has(key)) return sweepProfileCache.get(key);
       const baseline = { amplitude: 1 };
       let selected = baseline;
@@ -2436,8 +4160,8 @@ function Widget() {
           let work = 0;
           for (let i = 0; i < samples; i++) {
             const kin = computeKinematics(i / samples * 2 * Math.PI,
-              pitchAmpDeg, forward, vz, freqHz, spanScale, limitGrams, profile, zeroElasticState);
-            const { reaction, airSpeed } = evaluateSectionReaction(kin, spanScale);
+              pitchAmpDeg, forward, vz, freqHz, wingLengthMeters, limitGrams, profile, zeroElasticState);
+            const { reaction, airSpeed } = evaluateSectionReaction(kin, wingLengthMeters);
             const contribution = reaction.dot(reference);
             useful += contribution;
             braking += Math.max(0, -contribution);
@@ -2475,13 +4199,101 @@ function Widget() {
       sweepProfileCache.set(key, selected);
       return selected;
     };
-    const rebuildFigure8Trace = (pitchAmpDeg, vx, vz, spanScale, freqHz = flapFreqRef.current, limitGrams = thrustLimitGramsRef.current) => {
+    const updateAirflowMesh = (kin, vx, vz, frequency, wingLengthMeters, ampScale, scroll, mesh) => {
+      const { stations, segments, positions, colors, speeds } = mesh;
+      const length = baseWingLength * wingLengthMeters;
+      const frequencyNorm = THREE.MathUtils.clamp((frequency - 2) / 28, 0, 1);
+      const speedNorm = Math.tanh(Math.hypot(vx, vz) / 20);
+      // Distances are display lengths, not velocity multiplied by an arbitrary
+      // time. Higher speed changes the field/color without exploding geometry.
+      const upstreamLead = 0.18 + speedNorm * 0.12;
+      const wakeLength = 2.6 + length * 0.3 + speedNorm * 1.8 + frequencyNorm * 0.8;
+      const referenceRadius = wingSpanRootX + 0.72 * length;
+      const spanAxis = new THREE.Vector3(1, 0, 0).applyQuaternion(kin.quat);
+      const chordAxis = new THREE.Vector3(0, 0, 1).applyQuaternion(kin.quat);
+      const anchor = new THREE.Vector3();
+      const inducedY = -(0.52 + frequency / 30 * 0.92) * ampScale * (vz < 0 ? -1 : 1);
+      const inducedZ = (0.38 + frequency / 30 * 0.62) * ampScale * (vx < 0 ? -1 : 1);
+      let minSpeed = Infinity, maxSpeed = -Infinity;
+      stations.forEach(item => {
+        const uSpan = item.spanT, radius = wingSpanRootX + length * uSpan;
+        const bendShape = 0.5 * uSpan * uSpan * (3 - uSpan);
+        const twist = kin.tipTwistRad * Math.pow(uSpan, 1.35);
+        // Reverse flips the blade frame; mirror the clearance as well so
+        // the sheet stays on the corresponding side of the airflow envelope.
+        const localY = item.verticalOffset * 0.42 * (vx < 0 ? -1 : 1);
+        const localZ = item.chordOffset * 0.55;
+        anchor.set(radius,
+          localY * Math.cos(twist) - localZ * Math.sin(twist) + kin.tipBendY * bendShape,
+          localY * Math.sin(twist) + localZ * Math.cos(twist) + kin.tipSweepZ * bendShape
+        ).applyQuaternion(kin.quat);
+        // Match the physical phase velocities used by the force model. Sampling
+        // adjacent rendered frames made pause, frame rate and slider jumps alter
+        // the field. This estimate includes the full rigid spar velocity vector.
+        const spanRatio = radius / referenceRadius;
+        const wingVx = kin.wingVelocityX * spanRatio;
+        const wingVy = kin.wingVelocityY * spanRatio;
+        const wingVz = kin.wingVelocityZ * spanRatio;
+        const tipWeight = THREE.MathUtils.smoothstep(uSpan, 0.78, 0.99);
+        const wakeScale = 0.5 + uSpan * 0.85;
+        const flowX = -wingVx * 0.22 + 0.1 * tipWeight * ampScale * Math.sin(kin.strokePhase + item.phaseSeed);
+        const flowY = -vz * 0.34 + inducedY * wakeScale - wingVy * 0.28;
+        const flowZ = vx * 0.38 + inducedZ * wakeScale - wingVz * 0.22;
+        const flowSpeed = Math.hypot(flowX, flowY, flowZ);
+        const dx = flowSpeed > 1e-9 ? flowX / flowSpeed : 0;
+        const dy = flowSpeed > 1e-9 ? flowY / flowSpeed : 0;
+        const dz = flowSpeed > 1e-9 ? flowZ / flowSpeed : (vx < 0 ? -1 : 1);
+        // Swirl in the transverse plane of the flow, smoothly across the span.
+        // A binary tip-vortex switch used to stretch the last mesh rows apart.
+        let projection = spanAxis.x * dx + spanAxis.y * dy + spanAxis.z * dz;
+        let nx = spanAxis.x - projection * dx;
+        let ny = spanAxis.y - projection * dy;
+        let nz = spanAxis.z - projection * dz;
+        let normalLength = Math.hypot(nx, ny, nz);
+        if (normalLength < 1e-6) {
+          projection = chordAxis.x * dx + chordAxis.y * dy + chordAxis.z * dz;
+          nx = chordAxis.x - projection * dx;
+          ny = chordAxis.y - projection * dy;
+          nz = chordAxis.z - projection * dz;
+          normalLength = Math.hypot(nx, ny, nz);
+        }
+        nx /= normalLength; ny /= normalLength; nz /= normalLength;
+        const bx = dy * nz - dz * ny, by = dz * nx - dx * nz, bz = dx * ny - dy * nx;
+        const dashPhase = (scroll * 0.65 + item.phaseSeed * 0.16) % 1;
+        for (let i = 0; i < segments; i++) {
+          const u = i / (segments - 1);
+          const distance = -upstreamLead + u * (upstreamLead + wakeLength);
+          const pastWing = THREE.MathUtils.smoothstep(distance, 0, wakeLength * 0.12);
+          const vortexRadius = (0.012 + 0.055 * tipWeight) * (0.8 + 0.2 * Math.sqrt(wingLengthMeters)) * pastWing * ampScale;
+          const angle = distance / wakeLength * (2.5 + 3.9 * tipWeight) * 2 * Math.PI
+            - scroll * 2.6 + item.phaseSeed;
+          const swirlN = Math.cos(angle) * vortexRadius;
+          const swirlB = Math.sin(angle) * vortexRadius * (vx < 0 ? -1 : 1);
+          const vertex = item.vertexOffset + i;
+          positions.setXYZ(vertex,
+            anchor.x + dx * distance + nx * swirlN + bx * swirlB,
+            anchor.y + dy * distance + ny * swirlN + by * swirlB,
+            anchor.z + dz * distance + nz * swirlN + bz * swirlB);
+          const accelerationPeak = Math.exp(-Math.pow((u - 0.34) / 0.36, 2)) * 0.26;
+          const speed = flowSpeed * Math.max(0, 0.72 + 0.38 * pastWing + accelerationPeak - u * 0.14);
+          speeds[vertex] = speed;
+          minSpeed = Math.min(minSpeed, speed); maxSpeed = Math.max(maxSpeed, speed);
+          const pulseDistance = Math.abs((u - dashPhase + 1.5) % 1 - 0.5) * 2;
+          const pulse = 1 - THREE.MathUtils.smoothstep(pulseDistance, 0.1, 0.7) * 0.18;
+          const fade = THREE.MathUtils.smoothstep(u, 0, 0.12)
+            * (1 - THREE.MathUtils.smoothstep(u, 0.82, 1));
+          colors.setXYZW(vertex, 0, 0, 0, pulse * fade);
+        }
+      });
+      return { minSpeed, maxSpeed, wakeLength, upstreamLead };
+    };
+    const rebuildFigure8Trace = (pitchAmpDeg, vx, vz, wingLengthMeters, freqHz = flapFreqRef.current, limitGrams = thrustLimitGramsRef.current) => {
       const posAttr = traceGeo.getAttribute(
         "position"
       );
       const pt = new THREE.Vector3();
       const thrustDirection = new THREE.Vector3();
-      const envelope = computeThrustLimitEnvelope(vx, vz, freqHz, spanScale, limitGrams);
+      const envelope = computeThrustLimitEnvelope(vx, vz, freqHz, wingLengthMeters, limitGrams);
       // In hover, classify supporting lift by its downward reaction on the air.
       // This trace reference does not add any net directional thrust or arrow.
       if (vx === 0 && vz === 0) {
@@ -2498,17 +4310,17 @@ function Widget() {
           vx,
           vz,
           freqHz,
-          spanScale,
+          wingLengthMeters,
           limitGrams
         );
         const { quat, tipBendY, tipSweepZ } = kinematics;
         pt.set(
-          wingSpanRootX + baseWingLength * spanScale,
+          wingSpanRootX + baseWingLength * wingLengthMeters,
           tipBendY,
           tipSweepZ
         ).applyQuaternion(quat);
         posAttr.setXYZ(i, pt.x, pt.y, pt.z);
-        const { reaction } = evaluateSectionReaction(kinematics, spanScale);
+        const { reaction } = evaluateSectionReaction(kinematics, wingLengthMeters);
         const contribution = envelope.ampScale > 1e-6 ? reaction.dot(thrustDirection) : 0;
         traceContributions[i] = contribution;
         peakContribution = Math.max(peakContribution, Math.abs(contribution));
@@ -2530,7 +4342,7 @@ function Widget() {
       featherPitchRef.current,
       forwardVelRef.current,
       climbVelRef.current,
-      wingLengthScaleRef.current,
+      wingLengthMetersRef.current,
       flapFreqRef.current,
       thrustLimitGramsRef.current
     );
@@ -2551,7 +4363,7 @@ function Widget() {
     let framingMinDepth = Infinity;
     const framingPlaneMax = new Float64Array(4);
     const updateFramingBounds = () => {
-      const settingsKey = [wingLengthScaleRef.current, flapFreqRef.current,
+      const settingsKey = [wingLengthMetersRef.current, flapFreqRef.current,
         forwardVelRef.current, climbVelRef.current, thrustLimitGramsRef.current].join(":");
       if (settingsKey !== framingSettingsKey) {
         framingSettingsKey = settingsKey;
@@ -2632,118 +4444,9 @@ function Widget() {
     updateFramingBounds();
     dynamicCenter.copy(targetDynamicCenter);
     const initialFraming = computeAssemblyFraming();
-    let minRadius = initialFraming.minRadius;
-    let maxRadius = initialFraming.maxRadius;
-    let targetRadius = initialFraming.idealRadius;
-    let radius = targetRadius;
-    let theta = 0.62;
-    let phi = 1.05;
-    let targetTheta = theta;
-    let targetPhi = phi;
-    let manualOrbitActive = false;
-    let userZoomRatio = 1;
-    camera.near = 0.08;
-    camera.far = 260;
-    camera.updateProjectionMatrix();
-    const camForward = new THREE.Vector3();
-    sceneObjectsRef.current.setCameraView = (mode) => {
-      manualOrbitActive = false;
-      userZoomRatio = 1;
-      const framing = computeAssemblyFraming(theta, phi);
-      minRadius = framing.minRadius;
-      maxRadius = framing.maxRadius;
-      targetRadius = framing.idealRadius;
-      if (mode === "top") {
-        targetTheta = Math.PI / 2;
-        targetPhi = Math.PI / 2 - 0.08;
-      } else if (mode === "cutaway") {
-        targetTheta = 0.85;
-        targetPhi = 1.12;
-      } else {
-        targetTheta = 0.62;
-        targetPhi = 1.05;
-      }
-    };
-    const pointers = /* @__PURE__ */ new Map();
-    let prevPinchDist = 0;
-    const onPointerDown = (e) => {
-      if (e.pointerType === "mouse" && e.button !== 0) {
-        return;
-      }
-      manualOrbitActive = true;
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      try {
-        canvas.setPointerCapture(e.pointerId);
-      } catch {
-      }
-      if (pointers.size === 2) {
-        const [a, b] = Array.from(pointers.values());
-        prevPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
-      }
-    };
-    const onPointerMove = (e) => {
-      const prev = pointers.get(e.pointerId);
-      if (!prev) return;
-      const curr = { x: e.clientX, y: e.clientY };
-      pointers.set(e.pointerId, curr);
-      if (pointers.size === 1) {
-        theta -= (curr.x - prev.x) * 7e-3;
-        phi = THREE.MathUtils.clamp(
-          phi - (curr.y - prev.y) * 7e-3,
-          0.15,
-          Math.PI - 0.15
-        );
-        targetTheta = theta;
-        targetPhi = phi;
-      } else if (pointers.size === 2) {
-        const [a, b] = Array.from(pointers.values());
-        const dist = Math.hypot(a.x - b.x, a.y - b.y);
-        if (prevPinchDist > 0 && dist > 0) {
-          userZoomRatio = THREE.MathUtils.clamp(
-            userZoomRatio * (prevPinchDist / dist),
-            0.42,
-            2.4
-          );
-          const framing = computeAssemblyFraming(theta, phi);
-          targetRadius = THREE.MathUtils.clamp(
-            framing.idealRadius * userZoomRatio,
-            framing.minRadius,
-            framing.maxRadius
-          );
-        }
-        prevPinchDist = dist;
-      }
-    };
-    const onPointerUp = (e) => {
-      pointers.delete(e.pointerId);
-      prevPinchDist = 0;
-      try {
-        if (canvas.hasPointerCapture(e.pointerId)) {
-          canvas.releasePointerCapture(e.pointerId);
-        }
-      } catch {
-      }
-    };
-    const onWheel = (e) => {
-      e.preventDefault();
-      userZoomRatio = THREE.MathUtils.clamp(
-        userZoomRatio * Math.exp(e.deltaY * 12e-4),
-        0.42,
-        2.4
-      );
-      const framing = computeAssemblyFraming(theta, phi);
-      targetRadius = THREE.MathUtils.clamp(
-        framing.idealRadius * userZoomRatio,
-        framing.minRadius,
-        framing.maxRadius
-      );
-    };
-    canvas.addEventListener("pointerdown", onPointerDown);
-    canvas.addEventListener("pointermove", onPointerMove);
-    canvas.addEventListener("pointerup", onPointerUp);
-    canvas.addEventListener("pointercancel", onPointerUp);
-    canvas.addEventListener("lostpointercapture", onPointerUp);
-    canvas.addEventListener("wheel", onWheel, { passive: false });
+    const navigation = createViewportNavigation(
+      camera, canvas, dynamicCenter, initialFraming, computeAssemblyFraming);
+    sceneObjectsRef.current.setCameraView = navigation.setPreset;
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const w = entry.contentRect.width;
@@ -2763,17 +4466,15 @@ function Widget() {
     let lastFeatherPitch = featherPitchRef.current;
     let lastForwardVel = forwardVelRef.current;
     let lastClimbVel = climbVelRef.current;
-    let lastWingLengthScale = wingLengthScaleRef.current;
+    let lastWingLengthMeters = wingLengthMetersRef.current;
     let lastFlapFreq = flapFreqRef.current;
     let lastThrustLimitGrams = thrustLimitGramsRef.current;
     const tipWorldPos = new THREE.Vector3();
     const thrustVec = new THREE.Vector3();
     const thrustDir = new THREE.Vector3();
     const upAxis = new THREE.Vector3(0, 1, 0);
-    const streamAnchorLocal = new THREE.Vector3();
-    const streamAnchorWorld = new THREE.Vector3();
-    const prevTipWorld = new THREE.Vector3();
-    const wingTipVel = new THREE.Vector3();
+    const tipSpeedBefore = new THREE.Vector3();
+    const tipSpeedAfter = new THREE.Vector3();
     const rollerRadius = 0.26;
     const prevSphereQuat = new THREE.Quaternion();
     const deltaSphereQuat = new THREE.Quaternion();
@@ -2804,23 +4505,22 @@ function Widget() {
       target.copy(velColorStops[idx]).lerp(velColorStops[idx + 1], frac);
       return target;
     };
-    let hasPrevTip = false;
     let flowScroll = 0;
     const tick = (now) => {
       const dt = Math.min((now - lastTime) / 1e3, 0.1);
       lastTime = now;
-      if (Math.abs(featherPitchRef.current - lastFeatherPitch) > 0.01 || Math.abs(forwardVelRef.current - lastForwardVel) > 0.01 || Math.abs(climbVelRef.current - lastClimbVel) > 0.01 || Math.abs(wingLengthScaleRef.current - lastWingLengthScale) > 1e-3 || Math.abs(flapFreqRef.current - lastFlapFreq) > 0.01 || Math.abs(thrustLimitGramsRef.current - lastThrustLimitGrams) > 0.01) {
+      if (Math.abs(featherPitchRef.current - lastFeatherPitch) > 0.01 || Math.abs(forwardVelRef.current - lastForwardVel) > 0.01 || Math.abs(climbVelRef.current - lastClimbVel) > 0.01 || Math.abs(wingLengthMetersRef.current - lastWingLengthMeters) > 1e-3 || Math.abs(flapFreqRef.current - lastFlapFreq) > 0.01 || Math.abs(thrustLimitGramsRef.current - lastThrustLimitGrams) > 0.01) {
         lastFeatherPitch = featherPitchRef.current;
         lastForwardVel = forwardVelRef.current;
         lastClimbVel = climbVelRef.current;
-        lastWingLengthScale = wingLengthScaleRef.current;
+        lastWingLengthMeters = wingLengthMetersRef.current;
         lastFlapFreq = flapFreqRef.current;
         lastThrustLimitGrams = thrustLimitGramsRef.current;
         rebuildFigure8Trace(
           lastFeatherPitch,
           lastForwardVel,
           lastClimbVel,
-          lastWingLengthScale,
+          lastWingLengthMeters,
           lastFlapFreq,
           lastThrustLimitGrams
         );
@@ -2831,26 +4531,17 @@ function Widget() {
         simPhase = (simPhase + dt * visualHz * Math.PI * 2) % (Math.PI * 2);
         flowScroll += dt * (1.4 + visualHz * 1.65);
       }
-      const {
-        strokePhase,
-        phaseRate,
-        strokeRad,
-        sweepRad,
-        pitchRad,
-        quat,
-        tipBendY,
-        tipSweepZ,
-        tipTwistRad,
-        powerBlend
-      } = computeKinematics(
+      const kinematics = computeKinematics(
         simPhase,
         featherPitchRef.current,
         forwardVelRef.current,
         climbVelRef.current,
         realFreq,
-        wingLengthScaleRef.current,
+        wingLengthMetersRef.current,
         thrustLimitGramsRef.current
       );
+      const { strokePhase, strokeRad, sweepRad, pitchRad, quat,
+        tipBendY, tipSweepZ, tipTwistRad, powerBlend } = kinematics;
       ballJointGroup.quaternion.copy(quat);
       applyWingAeroelastics(tipBendY, tipSweepZ, tipTwistRad);
       modelGroup.updateMatrixWorld(true);
@@ -2883,7 +4574,7 @@ function Widget() {
         sphereOmegaWorld.set(0, 0, 0);
       }
       wingTipLocal.set(
-        wingSpanRootX + baseWingLength * wingLengthScaleRef.current,
+        wingSpanRootX + baseWingLength * wingLengthMetersRef.current,
         tipBendY,
         tipSweepZ
       );
@@ -2898,104 +4589,24 @@ function Widget() {
       tipBead.material.color.fromBufferAttribute(traceColorAttr, traceIndex);
       tipBeadNextColor.fromBufferAttribute(traceColorAttr, nextTraceIndex);
       tipBead.material.color.lerp(tipBeadNextColor, tracePhase - Math.floor(tracePhase));
-      if (!hasPrevTip) {
-        prevTipWorld.copy(tipWorldPos);
-        hasPrevTip = true;
-      }
-      if (isPlayingRef.current && dt > 1e-4) {
-        wingTipVel.subVectors(tipWorldPos, prevTipWorld).divideScalar(dt);
-        prevTipWorld.copy(tipWorldPos);
-      } else if (!isPlayingRef.current) {
-        wingTipVel.set(0, -Math.cos(strokePhase) * 2.2 * phaseRate, Math.sin(strokePhase) * 1.2 * phaseRate);
-      }
       const vx = forwardVelRef.current;
       const vz = climbVelRef.current;
-      const currentSpanScale = wingLengthScaleRef.current;
+      const currentWingLengthMeters = wingLengthMetersRef.current;
       const currentLimitGrams = thrustLimitGramsRef.current;
       const limitEnvelope = computeThrustLimitEnvelope(
         vx,
         vz,
         realFreq,
-        currentSpanScale,
+        currentWingLengthMeters,
         currentLimitGrams
       );
       const ampScale = limitEnvelope.ampScale;
       if (airflowGroup.visible) {
-        let minAirflowSpeed = Infinity;
-        let maxAirflowSpeed = -Infinity;
-        const freeFlowY = -vz * 0.34;
-        const freeFlowZ = vx * 0.38;
-        const inducedDownwashY = -(0.52 + realFreq / 30 * 0.92) * ampScale * (vz < 0 ? -1 : 1);
-        const inducedJetZ = (0.38 + realFreq / 30 * 0.62) * ampScale * (vx < 0 ? -1 : 1);
-        const baseSpeedNorm = THREE.MathUtils.clamp(
-          (realFreq - 2) / 28 * 0.65 + Math.hypot(vx, vz) / 6.4 * 0.35,
-          0,
-          1
+        const { minSpeed: minAirflowSpeed, maxSpeed: maxAirflowSpeed } = updateAirflowMesh(
+          kinematics, vx, vz, realFreq, currentWingLengthMeters, ampScale, flowScroll,
+          { stations: airflowStations, segments: airflowSegments,
+            positions: airflowPosAttr, colors: airflowColorAttr, speeds: airflowSpeeds }
         );
-        airflowStations.forEach((item) => {
-          const spanDist = wingSpanRootX + baseWingLength * currentSpanScale * item.spanT;
-          const elastic = evalAeroelasticDeflection(
-            item.spanT,
-            tipBendY,
-            tipSweepZ,
-            tipTwistRad
-          );
-          const localZ = item.chordOffset * 0.55;
-          const localY = item.verticalOffset * 0.42;
-          const cosT = Math.cos(elastic.twist);
-          const sinT = Math.sin(elastic.twist);
-          streamAnchorLocal.set(
-            spanDist,
-            localY * cosT - localZ * sinT + elastic.dy,
-            localY * sinT + localZ * cosT + elastic.dz
-          );
-          streamAnchorWorld.copy(streamAnchorLocal).applyQuaternion(quat);
-          const isTipVortex = item.spanT >= 0.85;
-          const wakeScale = 0.5 + item.spanT * 0.85;
-          const localWingVy = wingTipVel.y * item.spanT;
-          const localWingVz = wingTipVel.z * item.spanT;
-          const localWingSpeed = Math.hypot(localWingVy, localWingVz);
-          const wakeVy = freeFlowY + inducedDownwashY * wakeScale - localWingVy * 0.28;
-          const wakeVz = freeFlowZ + inducedJetZ * wakeScale - localWingVz * 0.22;
-          const wakeVx = isTipVortex ? 0.16 * Math.sin(strokePhase + item.phaseSeed) : 0.035 * item.spanT;
-          const traceLengthScale = 0.25;
-          const upstreamLead = (0.12 + Math.abs(vx) * 0.035) * traceLengthScale;
-          const wakeLength = (0.68 + baseSpeedNorm * 0.42 + item.spanT * 0.24) * traceLengthScale * 4;
-          const dashPhase = (flowScroll * 0.65 + item.phaseSeed * 0.16) % 1;
-          const localFlowMag = Math.hypot(wakeVx, wakeVy, wakeVz) + localWingSpeed * 0.22;
-          for (let i = 0; i < airflowSegments; i++) {
-            const u = i / (airflowSegments - 1);
-            const s = -upstreamLead + u * (upstreamLead + wakeLength);
-            const pastWing = THREE.MathUtils.smoothstep(
-              s,
-              -0.05 * traceLengthScale,
-              0.24 * traceLengthScale
-            );
-            const vortexRadius = isTipVortex ? (0.045 + 0.12 * pastWing) * (0.6 + baseSpeedNorm * 0.65) * traceLengthScale : 0.018 * pastWing * traceLengthScale;
-            const swirlAngle = s / traceLengthScale * (isTipVortex ? 6.4 : 2.5) - flowScroll * 2.6 + item.phaseSeed;
-            const px = streamAnchorWorld.x + wakeVx * s + Math.cos(swirlAngle) * vortexRadius * 0.55;
-            const py = streamAnchorWorld.y + wakeVy * s * (0.4 + 0.6 * pastWing) + Math.sin(swirlAngle) * vortexRadius;
-            const pz = streamAnchorWorld.z + wakeVz * s + Math.cos(swirlAngle) * vortexRadius * 0.65;
-            const vertexIndex = item.vertexOffset + i;
-            airflowPosAttr.setXYZ(vertexIndex, px, py, pz);
-            const wakeAccelPeak = Math.exp(-Math.pow((u - 0.34) / 0.36, 2)) * 0.26;
-            // Retain the unsaturated speed estimate until the whole sheet is sampled.
-            const localSpeed = localFlowMag * Math.max(
-              0, 0.72 + 0.38 * pastWing + wakeAccelPeak - u * 0.14
-            );
-            airflowSpeeds[vertexIndex] = localSpeed;
-            minAirflowSpeed = Math.min(minAirflowSpeed, localSpeed);
-            maxAirflowSpeed = Math.max(maxAirflowSpeed, localSpeed);
-            const pulseDist = Math.abs((u - dashPhase + 1.5) % 1 - 0.5) * 2;
-            const pulseBoost = 1 - THREE.MathUtils.smoothstep(pulseDist, 0.1, 0.7) * 0.18;
-            const endFade = THREE.MathUtils.smoothstep(u, 0, 0.12) * (1 - THREE.MathUtils.smoothstep(u, 0.82, 1));
-            airflowColorAttr.setXYZW(
-              vertexIndex,
-              0, 0, 0,
-              pulseBoost * endFade
-            );
-          }
-        });
         // Autoscale within this frame: blue is the slowest region, pink the fastest.
         // A uniform field stays blue rather than inventing a gradient.
         const speedRange = maxAirflowSpeed - minAirflowSpeed;
@@ -3094,34 +4705,7 @@ function Widget() {
         }
       });
       updateFramingBounds();
-      if (!manualOrbitActive) {
-        theta += (targetTheta - theta) * Math.min(1, dt * 8);
-        phi += (targetPhi - phi) * Math.min(1, dt * 8);
-      }
-      dynamicCenter.lerp(targetDynamicCenter, Math.min(1, dt * 10));
-      const framing = computeAssemblyFraming(theta, phi);
-      minRadius = framing.minRadius;
-      maxRadius = framing.maxRadius;
-      targetRadius = THREE.MathUtils.clamp(
-        framing.idealRadius * userZoomRatio,
-        minRadius,
-        maxRadius
-      );
-      // Expand immediately to avoid clipping; ease inward when less space is needed.
-      radius = targetRadius > radius ? targetRadius
-        : radius + (targetRadius - radius) * Math.min(1, dt * 10);
-      camForward.set(
-        radius * Math.sin(phi) * Math.sin(theta),
-        radius * Math.cos(phi),
-        radius * Math.sin(phi) * Math.cos(theta)
-      );
-      camera.position.copy(dynamicCenter).add(camForward);
-      camera.lookAt(dynamicCenter);
-      const requiredFar = Math.max(260, radius + framing.depthBehindCenter + 5);
-      if (Math.abs(camera.far - requiredFar) > 0.1) {
-        camera.far = requiredFar;
-        camera.updateProjectionMatrix();
-      }
+      navigation.update(targetDynamicCenter, dt);
       updateTraceAppearance();
       renderer.render(scene, camera);
       const dPhase = 2e-3;
@@ -3131,29 +4715,37 @@ function Widget() {
         vx,
         vz,
         realFreq,
-        currentSpanScale,
+        currentWingLengthMeters,
         currentLimitGrams
       );
+      // Each kinematics call reuses its quaternion; capture this position
+      // before evaluating the next phase so both samples keep their own pose.
+      tipSpeedBefore.set(wingSpanRootX + baseWingLength * currentWingLengthMeters,
+        kinPrev.tipBendY, kinPrev.tipSweepZ).applyQuaternion(kinPrev.quat);
       const kinNext = computeKinematics(
         simPhase + dPhase,
         featherPitchRef.current,
         vx,
         vz,
         realFreq,
-        currentSpanScale,
+        currentWingLengthMeters,
         currentLimitGrams
       );
+      tipSpeedAfter.set(wingSpanRootX + baseWingLength * currentWingLengthMeters,
+        kinNext.tipBendY, kinNext.tipSweepZ).applyQuaternion(kinNext.quat);
+      const wingTipSpeedMps = computeWingTipAirspeed(
+        tipSpeedBefore, tipSpeedAfter, realFreq, dPhase, vx, vz);
       const omega = 2 * Math.PI * realFreq;
       const strokeVel = (kinNext.strokeRad - kinPrev.strokeRad) / (2 * dPhase) * omega;
       const sweepVel = (kinNext.sweepRad - kinPrev.sweepRad) / (2 * dPhase) * omega;
       const strokeAccel = (kinNext.strokeRad - 2 * strokeRad + kinPrev.strokeRad) / (dPhase * dPhase) * omega * omega;
       const sweepAccel = (kinNext.sweepRad - 2 * sweepRad + kinPrev.sweepRad) / (dPhase * dPhase) * omega * omega;
-      const spanInertiaFactor = Math.pow(currentSpanScale, 1.05);
+      const spanInertiaFactor = Math.pow(currentWingLengthMeters, 1.05);
       const elasticReversalRecovery = 0.25;
       const angularAccelMag = Math.hypot(strokeAccel, sweepAccel);
       const angularVelSq = strokeVel * strokeVel + sweepVel * sweepVel;
       const inertialForceGrams = (angularAccelMag * elasticReversalRecovery * 34e-4 + angularVelSq * 85e-5) * spanInertiaFactor;
-      const rAero = 0.54 * Math.pow(currentSpanScale, 0.64);
+      const rAero = 0.54 * Math.pow(currentWingLengthMeters, 0.64);
       const vFlapZ = strokeVel * rAero * 0.35;
       const vSweepY = sweepVel * rAero * 0.27;
       const relAirNormal = vFlapZ + vz * 1.15;
@@ -3167,7 +4759,7 @@ function Widget() {
         // High-lift/thrust power stroke coefficient
         powerBlend
       );
-      const aeroAreaFactor = Math.pow(currentSpanScale, 0.86);
+      const aeroAreaFactor = Math.pow(currentWingLengthMeters, 0.86);
       const aeroDynamicForceGrams = instAirspeedSq * effCoeff * aeroAreaFactor * 0.4;
       const instThrustReactionGrams = vx === 0 && vz === 0 ? 0 : netThrustGrams * (isPowerStroke ? 0.88 + 0.45 * Math.abs(Math.cos(strokePhase)) : 0.22);
       const wingRootLoadGrams = Math.round(
@@ -3180,7 +4772,8 @@ function Widget() {
           pitchDeg: THREE.MathUtils.radToDeg(pitchRad),
           engagedIndex: activeIndex,
           thrustGrams: vx === 0 && vz === 0 ? 0 : roundedThrustGrams,
-          wingRootLoadGrams
+          wingRootLoadGrams,
+          wingTipSpeedMps
         });
       }
       frameId = requestAnimationFrame(tick);
@@ -3189,12 +4782,8 @@ function Widget() {
     return () => {
       cancelAnimationFrame(frameId);
       resizeObserver.disconnect();
-      canvas.removeEventListener("pointerdown", onPointerDown);
-      canvas.removeEventListener("pointermove", onPointerMove);
-      canvas.removeEventListener("pointerup", onPointerUp);
-      canvas.removeEventListener("pointercancel", onPointerUp);
-      canvas.removeEventListener("lostpointercapture", onPointerUp);
-      canvas.removeEventListener("wheel", onWheel);
+      navigation.dispose();
+      sceneObjectsRef.current.setCameraView = null;
       thrustLabelTex.dispose();
       thrustLabelMat.dispose();
       thrustMat.dispose();
@@ -3258,13 +4847,24 @@ function Widget() {
           children: /* @__PURE__ */ jsx("span", { className: "material-icons !text-base", "aria-hidden": true, children: isFullscreen ? "fullscreen_exit" : "fullscreen" })
         })
       ] }),
-      /* @__PURE__ */ jsxs("div", { className: "absolute bottom-3 start-3 z-10 pointer-events-none flex items-baseline gap-1.5", children: [
-        /* @__PURE__ */ jsx("span", { className: "text-xs text-slate-600 font-medium leading-tight", children: "Wing root load:" }),
-        /* @__PURE__ */ jsxs("span", { className: "text-xs font-semibold text-slate-800 tabular-nums leading-tight", children: [
+      /* @__PURE__ */ jsxs("div", { className: "viewport-metric viewport-root-load", children: [
+        /* @__PURE__ */ jsx("span", { className: "text-xs font-medium leading-tight", children: "Wing root load:" }),
+        /* @__PURE__ */ jsxs("span", { className: "viewport-metric-value text-xs leading-tight", children: [
           telemetry.wingRootLoadGrams,
           " g"
         ] })
       ] }),
+      /* @__PURE__ */ jsxs("div", {
+        className: "viewport-metric viewport-tip-speed",
+        title: "Instantaneous air-relative speed of the wingtip marker, including flight velocity and elastic motion, at the physical flap frequency.",
+        children: [
+          /* @__PURE__ */ jsx("span", { className: "text-xs font-medium leading-tight", children: "Wing tip speed:" }),
+          /* @__PURE__ */ jsxs("span", {
+            className: `viewport-metric-value text-xs leading-tight${telemetry.wingTipSpeedMps > 340 ? " is-overspeed" : ""}`,
+            children: [telemetry.wingTipSpeedMps.toFixed(1), " m/s"]
+          })
+        ]
+      }),
       showAirflow && /* @__PURE__ */ jsxs("div", {
         className: "airflow-legend",
         title: "Colors are ranged from the slowest to fastest airflow on the current surface.",
@@ -3432,12 +5032,12 @@ function Widget() {
         Slider,
         {
           label: "Wing length",
-          value: [wingLengthScale],
-          onValueChange: ([v]) => setWingLengthScale(v),
+          value: [wingLengthMeters],
+          onValueChange: ([v]) => setWingLengthMeters(v),
           min: 1,
           max: 10,
           step: 0.1,
-          formatValue: (v) => `${v.toFixed(1)}x`
+          formatValue: (v) => `${v.toFixed(1)} m`
         }
       ),
       /* @__PURE__ */ jsx(
@@ -3447,7 +5047,7 @@ function Widget() {
           value: [thrustLimitGrams],
           onValueChange: ([v]) => setThrustLimitGrams(v),
           min: 0,
-          max: 1600,
+          max: 100000,
           step: 10,
           unit: " g",
           className: "sm:col-span-2"
@@ -6067,6 +7667,32 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .trace-power { background: #22c55e; }
 .trace-recovery { background: #eab308; }
 .trace-braking { background: #ef4444; }
+.viewport-metric {
+  position: absolute;
+  bottom: 0.75rem;
+  z-index: 10;
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  color: #000;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.viewport-root-load { left: 0.75rem; }
+.viewport-tip-speed {
+  left: 0.75rem;
+  bottom: 2rem;
+  max-width: calc(100% - 10rem);
+  flex-wrap: wrap;
+  row-gap: 0.125rem;
+}
+.viewport-tip-speed > .viewport-metric-value { min-width: 10ch; }
+.viewport-metric-value {
+  color: #000;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.viewport-metric-value.is-overspeed { color: #dc2626; }
 .airflow-legend {
   position: absolute;
   right: 0.75rem;
@@ -6291,4 +7917,4 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   padding-top: max(0.75rem, env(safe-area-inset-top));
   padding-right: max(0.75rem, env(safe-area-inset-right));
 }
-</style><link href="https://www.gstatic.com/_/mss/search-next/_/ss/k=search-next.ss.OuZXAK8oIEA.L.B1.O/am=wAXwARgi7Ec/d=1/ed=1/dg=2/rs=AE5fCmSzdQRc6_66dF5HCKgFzYfi2Z16Fg/ee=/m=capy_widget_colors_live" rel="stylesheet"></head><body class=""><div id="root"><div class="ornithopter-app w-full bg-card text-foreground flex flex-col select-none overflow-hidden font-sans"><div class="ornithopter-viewport relative w-full aspect-video border-b border-border overflow-hidden"><canvas role="img" aria-label="Interactive 3D CAD animation of a three-wheel friction-driven spherical ball joint ornithopter wing drive with figure-8 motion, dynamic pitch, and spring-backed voice-coil roller lift-off indexing" class="block w-full h-full touch-none cursor-grab active:cursor-grabbing" data-engine="three.js r161" width="1416" height="794"></canvas><span class="absolute top-3 start-3 z-10 pointer-events-none text-xs font-medium tracking-wide text-slate-700">Dune Ornithopter Drive</span><div class="absolute top-0 end-0 p-3 z-10 flex items-center gap-2 justify-end pointer-events-none"><button class="gc-button font-sans whitespace-nowrap text-sm font-medium transition-colors cursor-pointer relative overflow-visible focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50 select-none max-w-full after:absolute after:content-[&quot;&quot;] active:bg-secondary-hover/90 border border-border/30 h-9 w-9 rounded-full p-0 flex items-center justify-center after:-inset-1.5 shadow-none bg-muted/90 hover:bg-secondary-hover text-foreground pointer-events-auto" aria-label="Pause animation"><span class="material-icons !text-base">pause</span></button></div><div class="absolute bottom-3 start-3 z-10 pointer-events-none flex items-baseline gap-1.5"><span class="text-xs text-slate-600 font-medium leading-tight">Wing root load:</span><span class="text-xs font-semibold text-slate-800 tabular-nums leading-tight">7 g</span></div></div><div class="ornithopter-telemetry flex items-start justify-center gap-x-3 sm:gap-x-8 md:gap-x-12 border-b border-border px-4 sm:px-5 py-3 shrink-0"><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Stroke angle</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">-29.5°</span></div><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Feather pitch</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">-59.0°</span></div><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Indexed roller</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">Drive B</span></div><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Net thrust</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">0 g</span></div></div><div class="ornithopter-controls p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3.5"><div class="gc-slider-container flex flex-col gap-1.5 w-full"><div class="flex items-center justify-between gap-2"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Forward / Reverse</span></div><div class="flex items-center gap-3 w-full"><div class="relative flex flex-col grow min-w-0"><div class="relative flex items-center h-9 w-full"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" aria-label="Forward / Reverse" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 50%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(50% + 0px);"><span role="slider" aria-label="Forward / Reverse" aria-valuemin="-50" aria-valuemax="50" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="0" style="width: 18px; height: 18px;"></span></span></span><button class="gc-button font-sans justify-center whitespace-nowrap font-medium transition-colors cursor-pointer overflow-visible focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50 select-none shadow-none max-w-full after:absolute after:inset-x-0 after:content-[&quot;&quot;] bg-card border border-transparent hover:bg-muted px-3 text-xs rounded-full after:-inset-y-2 absolute top-full -mt-1 -translate-x-1/2 h-auto inline-flex flex-col items-center leading-tight text-muted-foreground hover:text-foreground z-10" type="button" aria-label="Snap Forward / Reverse to Hover (0.0 m/s)" style="left: 50%;"><span class="w-0.5 h-1.5 bg-border mb-0.5"></span><span>Hover</span></button></div><div class="flex justify-between items-start w-full pt-1 text-[11px] text-muted-foreground"><span>-50.0 m/s</span><span>+50.0 m/s</span></div></div><span class="gc-slider-value self-start h-9 flex items-center justify-end text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap" style="min-width: var(--gc-slider-value-width, 12ch);">0.0 m/s (Hover)</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><div class="flex items-center justify-between gap-2"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Climb / Descend</span></div><div class="flex items-center gap-3 w-full"><div class="relative flex flex-col grow min-w-0"><div class="relative flex items-center h-9 w-full"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" aria-label="Climb / Descend" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 50%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(50% + 0px);"><span role="slider" aria-label="Climb / Descend" aria-valuemin="-10" aria-valuemax="10" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="0" style="width: 18px; height: 18px;"></span></span></span><button class="gc-button font-sans justify-center whitespace-nowrap font-medium transition-colors cursor-pointer overflow-visible focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50 select-none shadow-none max-w-full after:absolute after:inset-x-0 after:content-[&quot;&quot;] bg-card border border-transparent hover:bg-muted px-3 text-xs rounded-full after:-inset-y-2 absolute top-full -mt-1 -translate-x-1/2 h-auto inline-flex flex-col items-center leading-tight text-muted-foreground hover:text-foreground z-10" type="button" aria-label="Snap Climb / Descend to Hover (0.0 m/s)" style="left: 50%;"><span class="w-0.5 h-1.5 bg-border mb-0.5"></span><span>Hover</span></button></div><div class="flex justify-between items-start w-full pt-1 text-[11px] text-muted-foreground"><span>-10.0 m/s</span><span>+10.0 m/s</span></div></div><span class="gc-slider-value self-start h-9 flex items-center justify-end text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap" style="min-width: var(--gc-slider-value-width, 12ch);">0.0 m/s (Hover)</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Flap frequency</span><div class="flex items-center gap-3 w-full h-9"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 78.5714%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(21.4286% + 5.14286px);"><span role="slider" aria-label="Flap frequency" aria-valuemin="2" aria-valuemax="30" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="8" style="width: 18px; height: 18px;"></span></span></span><span class="gc-slider-value text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap min-w-[3ch]" style="min-width: var(--gc-slider-value-width, 7ch);">8.0 Hz</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Wing length</span><div class="flex items-center gap-3 w-full h-9"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 100%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(0% + 9px);"><span role="slider" aria-label="Wing length" aria-valuemin="1" aria-valuemax="10" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="1" style="width: 18px; height: 18px;"></span></span></span><span class="gc-slider-value text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap min-w-[3ch]" style="min-width: var(--gc-slider-value-width, 5ch);">1.0x</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Thrust limit</span><div class="flex items-center gap-3 w-full h-9"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer sm:col-span-2" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 71.875%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(28.125% + 3.9375px);"><span role="slider" aria-label="Thrust limit" aria-valuemin="0" aria-valuemax="1600" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="450" style="width: 18px; height: 18px;"></span></span></span><span class="gc-slider-value text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap min-w-[3ch]" style="min-width: var(--gc-slider-value-width, 6ch);">450 g</span></div></div><div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-0.5"><div class="gc-toggle-group-container flex flex-col gap-1.5 w-full"><span class="gc-field-label text-sm font-medium text-muted-foreground">CAD view</span><div role="group" dir="ltr" aria-label="CAD view" class="gc-toggle-group flex items-center justify-center gap-1 rounded-full bg-muted border border-border/40 forced-colors:border-[CanvasText] h-9 p-1 w-full" tabindex="0" style="outline: none;"><button type="button" data-state="on" role="radio" aria-checked="true" class="gc-toggle-group-item inline-flex items-center justify-center text-sm font-medium text-muted-foreground transition-colors cursor-pointer relative overflow-visible select-none focus-visible:z-10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-muted disabled:pointer-events-none disabled:opacity-50 hover:text-foreground hover:bg-secondary-hover/60 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary-hover data-[state=on]:hover:text-primary-foreground data-[state=on]:forced-colors:[forced-color-adjust:none] data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:hover:forced-colors:bg-[Highlight] data-[state=on]:hover:forced-colors:text-[HighlightText] shadow-none after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[&quot;&quot;] bg-transparent h-7 px-3 rounded-full flex-1 min-w-0 text-center" tabindex="-1" data-radix-collection-item=""><span class="truncate block w-full min-w-0">Assembly</span></button><button type="button" data-state="off" role="radio" aria-checked="false" class="gc-toggle-group-item inline-flex items-center justify-center text-sm font-medium text-muted-foreground transition-colors cursor-pointer relative overflow-visible select-none focus-visible:z-10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-muted disabled:pointer-events-none disabled:opacity-50 hover:text-foreground hover:bg-secondary-hover/60 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary-hover data-[state=on]:hover:text-primary-foreground data-[state=on]:forced-colors:[forced-color-adjust:none] data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:hover:forced-colors:bg-[Highlight] data-[state=on]:hover:forced-colors:text-[HighlightText] shadow-none after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[&quot;&quot;] bg-transparent h-7 px-3 rounded-full flex-1 min-w-0 text-center" tabindex="-1" data-radix-collection-item=""><span class="truncate block w-full min-w-0">Cutaway</span></button><button type="button" data-state="off" role="radio" aria-checked="false" class="gc-toggle-group-item inline-flex items-center justify-center text-sm font-medium text-muted-foreground transition-colors cursor-pointer relative overflow-visible select-none focus-visible:z-10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-muted disabled:pointer-events-none disabled:opacity-50 hover:text-foreground hover:bg-secondary-hover/60 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary-hover data-[state=on]:hover:text-primary-foreground data-[state=on]:forced-colors:[forced-color-adjust:none] data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:hover:forced-colors:bg-[Highlight] data-[state=on]:hover:forced-colors:text-[HighlightText] shadow-none after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[&quot;&quot;] bg-transparent h-7 px-3 rounded-full flex-1 min-w-0 text-center" tabindex="-1" data-radix-collection-item=""><span class="truncate block w-full min-w-0">Top gimbal</span></button></div></div><div class="gc-switch-container flex items-center justify-between gap-3 w-full h-12 -my-1.5"><div class="flex flex-col gap-0.5"><span class="gc-field-label text-sm font-medium text-muted-foreground select-none">Show airflow</span></div><button type="button" role="switch" aria-checked="true" data-state="checked" value="on" aria-label="Show airflow" class="gc-switch peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:hover:bg-primary-hover data-[state=unchecked]:bg-accent data-[state=unchecked]:hover:bg-accent-hover data-[state=checked]:forced-colors:bg-[Highlight] data-[state=checked]:forced-colors:border-[Highlight] relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[&quot;&quot;] select-none"><span data-state="checked" class="gc-switch-thumb pointer-events-none block h-5 w-5 rounded-full bg-white data-[state=checked]:bg-primary-foreground forced-colors:bg-[ButtonText] data-[state=checked]:forced-colors:bg-[HighlightText] shadow-none ring-0 transition-transform data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0"></span></button></div></div></div></div></div></body></html>
+</style><link href="https://www.gstatic.com/_/mss/search-next/_/ss/k=search-next.ss.OuZXAK8oIEA.L.B1.O/am=wAXwARgi7Ec/d=1/ed=1/dg=2/rs=AE5fCmSzdQRc6_66dF5HCKgFzYfi2Z16Fg/ee=/m=capy_widget_colors_live" rel="stylesheet"></head><body class=""><div id="root"><div class="ornithopter-app w-full bg-card text-foreground flex flex-col select-none overflow-hidden font-sans"><div class="ornithopter-viewport relative w-full aspect-video border-b border-border overflow-hidden"><canvas role="img" aria-label="Interactive 3D CAD animation of a three-wheel friction-driven spherical ball joint ornithopter wing drive with figure-8 motion, dynamic pitch, and spring-backed voice-coil roller lift-off indexing" class="block w-full h-full touch-none cursor-grab active:cursor-grabbing" data-engine="three.js r161" width="1416" height="794"></canvas><span class="absolute top-3 start-3 z-10 pointer-events-none text-xs font-medium tracking-wide text-slate-700">Dune Ornithopter Drive</span><div class="absolute top-0 end-0 p-3 z-10 flex items-center gap-2 justify-end pointer-events-none"><button class="gc-button font-sans whitespace-nowrap text-sm font-medium transition-colors cursor-pointer relative overflow-visible focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50 select-none max-w-full after:absolute after:content-[&quot;&quot;] active:bg-secondary-hover/90 border border-border/30 h-9 w-9 rounded-full p-0 flex items-center justify-center after:-inset-1.5 shadow-none bg-muted/90 hover:bg-secondary-hover text-foreground pointer-events-auto" aria-label="Pause animation"><span class="material-icons !text-base">pause</span></button></div><div class="absolute bottom-3 start-3 z-10 pointer-events-none flex items-baseline gap-1.5"><span class="text-xs text-slate-600 font-medium leading-tight">Wing root load:</span><span class="text-xs font-semibold text-slate-800 tabular-nums leading-tight">7 g</span></div></div><div class="ornithopter-telemetry flex items-start justify-center gap-x-3 sm:gap-x-8 md:gap-x-12 border-b border-border px-4 sm:px-5 py-3 shrink-0"><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Stroke angle</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">-29.5°</span></div><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Feather pitch</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">-59.0°</span></div><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Indexed roller</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">Drive B</span></div><div class="flex flex-col items-center gap-0.5 min-w-0 flex-1"><span class="text-xs text-muted-foreground font-medium leading-tight text-center w-full">Net thrust</span><span class="text-sm font-medium text-foreground tabular-nums leading-tight text-center w-full">0 g</span></div></div><div class="ornithopter-controls p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3.5"><div class="gc-slider-container flex flex-col gap-1.5 w-full"><div class="flex items-center justify-between gap-2"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Forward / Reverse</span></div><div class="flex items-center gap-3 w-full"><div class="relative flex flex-col grow min-w-0"><div class="relative flex items-center h-9 w-full"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" aria-label="Forward / Reverse" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 50%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(50% + 0px);"><span role="slider" aria-label="Forward / Reverse" aria-valuemin="-50" aria-valuemax="50" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="0" style="width: 18px; height: 18px;"></span></span></span><button class="gc-button font-sans justify-center whitespace-nowrap font-medium transition-colors cursor-pointer overflow-visible focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50 select-none shadow-none max-w-full after:absolute after:inset-x-0 after:content-[&quot;&quot;] bg-card border border-transparent hover:bg-muted px-3 text-xs rounded-full after:-inset-y-2 absolute top-full -mt-1 -translate-x-1/2 h-auto inline-flex flex-col items-center leading-tight text-muted-foreground hover:text-foreground z-10" type="button" aria-label="Snap Forward / Reverse to Hover (0.0 m/s)" style="left: 50%;"><span class="w-0.5 h-1.5 bg-border mb-0.5"></span><span>Hover</span></button></div><div class="flex justify-between items-start w-full pt-1 text-[11px] text-muted-foreground"><span>-50.0 m/s</span><span>+50.0 m/s</span></div></div><span class="gc-slider-value self-start h-9 flex items-center justify-end text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap" style="min-width: var(--gc-slider-value-width, 12ch);">0.0 m/s (Hover)</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><div class="flex items-center justify-between gap-2"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Climb / Descend</span></div><div class="flex items-center gap-3 w-full"><div class="relative flex flex-col grow min-w-0"><div class="relative flex items-center h-9 w-full"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" aria-label="Climb / Descend" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 50%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(50% + 0px);"><span role="slider" aria-label="Climb / Descend" aria-valuemin="-10" aria-valuemax="10" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="0" style="width: 18px; height: 18px;"></span></span></span><button class="gc-button font-sans justify-center whitespace-nowrap font-medium transition-colors cursor-pointer overflow-visible focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:pointer-events-none disabled:opacity-50 select-none shadow-none max-w-full after:absolute after:inset-x-0 after:content-[&quot;&quot;] bg-card border border-transparent hover:bg-muted px-3 text-xs rounded-full after:-inset-y-2 absolute top-full -mt-1 -translate-x-1/2 h-auto inline-flex flex-col items-center leading-tight text-muted-foreground hover:text-foreground z-10" type="button" aria-label="Snap Climb / Descend to Hover (0.0 m/s)" style="left: 50%;"><span class="w-0.5 h-1.5 bg-border mb-0.5"></span><span>Hover</span></button></div><div class="flex justify-between items-start w-full pt-1 text-[11px] text-muted-foreground"><span>-10.0 m/s</span><span>+10.0 m/s</span></div></div><span class="gc-slider-value self-start h-9 flex items-center justify-end text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap" style="min-width: var(--gc-slider-value-width, 12ch);">0.0 m/s (Hover)</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Flap frequency</span><div class="flex items-center gap-3 w-full h-9"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 78.5714%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(21.4286% + 5.14286px);"><span role="slider" aria-label="Flap frequency" aria-valuemin="2" aria-valuemax="30" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="8" style="width: 18px; height: 18px;"></span></span></span><span class="gc-slider-value text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap min-w-[3ch]" style="min-width: var(--gc-slider-value-width, 7ch);">8.0 Hz</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Wing length</span><div class="flex items-center gap-3 w-full h-9"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 100%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(0% + 9px);"><span role="slider" aria-label="Wing length" aria-valuemin="1" aria-valuemax="10" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="1" style="width: 18px; height: 18px;"></span></span></span><span class="gc-slider-value text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap min-w-[3ch]" style="min-width: var(--gc-slider-value-width, 5ch);">1.0 m</span></div></div><div class="gc-slider-container flex flex-col gap-1.5 w-full"><span class="gc-slider-label gc-field-label text-sm font-medium text-muted-foreground truncate">Thrust limit</span><div class="flex items-center gap-3 w-full h-9"><span dir="ltr" data-orientation="horizontal" aria-disabled="false" class="gc-slider relative flex items-center grow touch-none select-none h-12 -my-1.5 cursor-pointer sm:col-span-2" style="--radix-slider-thumb-transform: translateX(-50%);"><span data-orientation="horizontal" class="gc-slider-track relative grow rounded-full h-1 !bg-accent overflow-hidden forced-colors:h-1.5 forced-colors:!bg-[Canvas] forced-colors:border forced-colors:border-[CanvasText]"><span data-orientation="horizontal" class="gc-slider-range absolute h-full bg-primary rounded-full forced-colors:bg-[Highlight]" style="left: 0%; right: 71.875%;"></span></span><span style="transform: var(--radix-slider-thumb-transform); position: absolute; left: calc(28.125% + 3.9375px);"><span role="slider" aria-label="Thrust limit" aria-valuemin="0" aria-valuemax="100000" aria-orientation="horizontal" data-orientation="horizontal" tabindex="0" class="gc-slider-thumb block w-[18px] h-[18px] rounded-full bg-primary border-none forced-colors:border-2 forced-colors:border-solid forced-colors:border-[Canvas] forced-colors:bg-[Highlight] forced-colors:outline-1 forced-colors:outline-solid forced-colors:outline-[CanvasText] forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-[Highlight] forced-colors:focus-visible:outline-offset-2 shadow-none transition-all hover:bg-primary-hover hover:ring-4 hover:ring-primary/20 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:hover:ring-2 focus-visible:hover:ring-primary disabled:pointer-events-none disabled:opacity-50 relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[''] cursor-grab active:cursor-grabbing shrink-0" data-radix-collection-item="" aria-valuenow="450" style="width: 18px; height: 18px;"></span></span></span><span class="gc-slider-value text-sm font-medium text-foreground tabular-nums text-end shrink-0 whitespace-nowrap min-w-[3ch]" style="min-width: var(--gc-slider-value-width, 6ch);">450 g</span></div></div><div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-0.5"><div class="gc-toggle-group-container flex flex-col gap-1.5 w-full"><span class="gc-field-label text-sm font-medium text-muted-foreground">CAD view</span><div role="group" dir="ltr" aria-label="CAD view" class="gc-toggle-group flex items-center justify-center gap-1 rounded-full bg-muted border border-border/40 forced-colors:border-[CanvasText] h-9 p-1 w-full" tabindex="0" style="outline: none;"><button type="button" data-state="on" role="radio" aria-checked="true" class="gc-toggle-group-item inline-flex items-center justify-center text-sm font-medium text-muted-foreground transition-colors cursor-pointer relative overflow-visible select-none focus-visible:z-10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-muted disabled:pointer-events-none disabled:opacity-50 hover:text-foreground hover:bg-secondary-hover/60 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary-hover data-[state=on]:hover:text-primary-foreground data-[state=on]:forced-colors:[forced-color-adjust:none] data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:hover:forced-colors:bg-[Highlight] data-[state=on]:hover:forced-colors:text-[HighlightText] shadow-none after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[&quot;&quot;] bg-transparent h-7 px-3 rounded-full flex-1 min-w-0 text-center" tabindex="-1" data-radix-collection-item=""><span class="truncate block w-full min-w-0">Assembly</span></button><button type="button" data-state="off" role="radio" aria-checked="false" class="gc-toggle-group-item inline-flex items-center justify-center text-sm font-medium text-muted-foreground transition-colors cursor-pointer relative overflow-visible select-none focus-visible:z-10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-muted disabled:pointer-events-none disabled:opacity-50 hover:text-foreground hover:bg-secondary-hover/60 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary-hover data-[state=on]:hover:text-primary-foreground data-[state=on]:forced-colors:[forced-color-adjust:none] data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:hover:forced-colors:bg-[Highlight] data-[state=on]:hover:forced-colors:text-[HighlightText] shadow-none after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[&quot;&quot;] bg-transparent h-7 px-3 rounded-full flex-1 min-w-0 text-center" tabindex="-1" data-radix-collection-item=""><span class="truncate block w-full min-w-0">Cutaway</span></button><button type="button" data-state="off" role="radio" aria-checked="false" class="gc-toggle-group-item inline-flex items-center justify-center text-sm font-medium text-muted-foreground transition-colors cursor-pointer relative overflow-visible select-none focus-visible:z-10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-muted disabled:pointer-events-none disabled:opacity-50 hover:text-foreground hover:bg-secondary-hover/60 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary-hover data-[state=on]:hover:text-primary-foreground data-[state=on]:forced-colors:[forced-color-adjust:none] data-[state=on]:forced-colors:bg-[Highlight] data-[state=on]:forced-colors:text-[HighlightText] data-[state=on]:hover:forced-colors:bg-[Highlight] data-[state=on]:hover:forced-colors:text-[HighlightText] shadow-none after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-[&quot;&quot;] bg-transparent h-7 px-3 rounded-full flex-1 min-w-0 text-center" tabindex="-1" data-radix-collection-item=""><span class="truncate block w-full min-w-0">Top gimbal</span></button></div></div><div class="gc-switch-container flex items-center justify-between gap-3 w-full h-12 -my-1.5"><div class="flex flex-col gap-0.5"><span class="gc-field-label text-sm font-medium text-muted-foreground select-none">Show airflow</span></div><button type="button" role="switch" aria-checked="true" data-state="checked" value="on" aria-label="Show airflow" class="gc-switch peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:hover:bg-primary-hover data-[state=unchecked]:bg-accent data-[state=unchecked]:hover:bg-accent-hover data-[state=checked]:forced-colors:bg-[Highlight] data-[state=checked]:forced-colors:border-[Highlight] relative after:absolute after:top-1/2 after:left-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:w-12 after:h-12 after:content-[&quot;&quot;] select-none"><span data-state="checked" class="gc-switch-thumb pointer-events-none block h-5 w-5 rounded-full bg-white data-[state=checked]:bg-primary-foreground forced-colors:bg-[ButtonText] data-[state=checked]:forced-colors:bg-[HighlightText] shadow-none ring-0 transition-transform data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0"></span></button></div></div></div></div></div></body></html>
