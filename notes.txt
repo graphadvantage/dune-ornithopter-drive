@@ -1,0 +1,16 @@
+https://sketchfab.com/3d-models/ornithopter-dune-afc22a90c27b444489d87d8df462fbcb
+
+https://www.artstation.com/artwork/XnmJBl
+
+https://www.cgtrader.com/3d-models/aircraft/helicopter/ornithopter
+
+
+1. A Realistic Engineering Estimate: If built with Dune-era ultra-light composites and compact powerplants, an armed 6-passenger ornithopter would realistically sit closer to a Bell UH-1Y Venom or lightened Black Hawk—around 3,500–5,000 kg empty and 6,000–8,500 kg MTOW.
+
+Here is how a realistic 6-to-8-passenger military helicopter compares, and why the Dune ornithopter's physical scale throws the numbers off:
+
+Aircraft	Crew + Passengers	Fuselage Length	Empty Weight	MTOW
+MH-6M Little Bird	2 + 6	9.8 m (32 ft)	~722 kg	2,132 kg (4,700 lb)
+Bell UH-1Y Venom	2 + 8–10	17.8 m (58 ft)	5,370 kg	8,391 kg (18,500 lb)
+UH-60M Black Hawk	2 + 11	19.8 m (65 ft)	~5,220 kg	9,979 kg (22,000 lb)
+Atreides Ornithopter	2 + 6–8	~22–23 m (75 ft)	~3,500–5,500 kg (est.)	~6,000–8,500 kg (est.)
