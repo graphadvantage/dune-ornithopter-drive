@@ -3059,6 +3059,9 @@ const createFramingCenterDebounce = (delay = 300) => {
   };
 };
 // End framing center debounce.
+// A stopped wing still needs a pose. The structural model divides by frequency,
+// so evaluate a stopped pose at the slider's slowest moving setting instead.
+const poseFrequency = frequencyHz => Math.max(0.5, frequencyHz);
 function Widget() {
   const [flight, setFlight] = useState({ frequencyHz: 8, forwardSpeedMps: 0, climbSpeedMps: 0, peakTipSpeedMps: 0 });
   const [forwardCommand, setForwardCommand] = useState(0);
@@ -4442,7 +4445,7 @@ function Widget() {
       forwardVelRef.current,
       climbVelRef.current,
       wingLengthMetersRef.current,
-      flapFreqRef.current,
+      poseFrequency(flapFreqRef.current),
       thrustLimitGramsRef.current
     );
     // Pilot adapter: samples the existing model without changing its kinematics.
@@ -4454,7 +4457,7 @@ function Widget() {
       const raw = computeThrustLimitEnvelope(forward, climb, frequency, length, Infinity).effectiveThrustGrams;
       return raw > 0 ? raw * Math.pow(patternScale, 1 / 0.85) : Infinity;
     };
-    const samplePilotCycle = (forward, climb, frequency, length, peakOnly = false, samples = 64, firstSample = 0, lastSample = samples, patternScale = 1, rigid = false) => {
+    const samplePilotCycle = (forward, climb, frequency, length, peakOnly = false, samples = 64, firstSample = 0, lastSample = samples, patternScale = 1, rigid = false, sweepProfile = null) => {
       const reference = new THREE.Vector3(0, -climb, forward);
       if (reference.lengthSq() === 0) reference.set(0, -1, 0);
       reference.normalize();
@@ -4468,7 +4471,7 @@ function Widget() {
       for (let i = firstSample; i < lastSample; i++) {
         const phase = i / samples * 2 * Math.PI;
         if (!peakOnly || rigid) {
-          const kin = computeKinematics(phase, 22, forward, climb, frequency, length, command, null, rigid ? zeroElasticState : null);
+          const kin = computeKinematics(phase, 22, forward, climb, frequency, length, command, sweepProfile, rigid ? zeroElasticState : null);
           const { reaction, airSpeed } = evaluateSectionReaction(kin, length);
           useful += reaction.dot(reference);
           const wingSpeed = Math.hypot(kin.wingVelocityX, kin.wingVelocityY, kin.wingVelocityZ);
@@ -4550,74 +4553,118 @@ function Widget() {
     const computePilotResistance = (forward, climb, length) =>
       computeThrustLimitEnvelope(forward, climb, 8, length, Infinity).effectiveThrustGrams;
     const pilotPointCache = new Map(), pilotPowerReferenceCache = new Map();
-    function* solvePilotOperatingPoint(dirForward, dirClimb, demand, length, frequency, patternScale, rigid = false) {
-      const key = JSON.stringify([dirForward, dirClimb, demand, length, frequency, patternScale, rigid]);
+    function* solvePilotOperatingPoint(dirForward, dirClimb, demand, length, frequency, patternScale, rigid = false, speedLimit = 340, slow = false) {
+      const key = JSON.stringify([dirForward, dirClimb, demand, length, frequency, patternScale, rigid, speedLimit, slow]);
       if (pilotPointCache.has(key)) { yield; return pilotPointCache.get(key); }
+      const remember = point => {
+        if (pilotPointCache.size >= 2048) pilotPointCache.delete(pilotPointCache.keys().next().value);
+        pilotPointCache.set(key, point);
+        return point;
+      };
       const samples = rigid ? 24 : 128;
+      let profile = null;
       const evaluate = function* (speed) {
-        const probe = Math.max(1e-6, speed);
-        const cycle = samplePilotCycle(dirForward * probe, dirClimb * probe, frequency, length,
-          false, samples, 0, samples, patternScale, rigid);
+        const cycle = samplePilotCycle(dirForward * speed, dirClimb * speed, frequency, length,
+          false, samples, 0, samples, patternScale, rigid, profile);
         yield;
         const thrust = computePilotResistance(dirForward * speed, dirClimb * speed, length);
         return { speedMps: speed, ...cycle, directionalThrustGrams: thrust,
           residual: demand * cycle.availableThrustGrams - thrust };
       };
-      let low = 0, high = 80, below = yield* evaluate(0), above = yield* evaluate(high), solution = below;
-      while (above.residual > 0 && high < 16384) { high *= 2; above = yield* evaluate(high); }
-      if (above.residual > 0) return null; // No finite force equilibrium on this branch.
-      for (let i = 0; i < (rigid ? 14 : 20); i++) {
-        const denominator = below.residual - above.residual;
-        const secant = denominator > 0 ? (low * -above.residual + high * below.residual) / denominator : (low + high) / 2;
-        const speed = THREE.MathUtils.clamp(secant, low + (high - low) * 0.08, high - (high - low) * 0.08);
-        solution = yield* evaluate(speed);
-        if (Math.abs(solution.residual) <= Math.max(1e-6, solution.directionalThrustGrams * (rigid ? 1e-5 : 1e-7))) break;
-        if (solution.residual > 0) { low = speed; below = solution; } else { high = speed; above = solution; }
-      }
-      if (solution.speedMps < 1e-6) return null;
+      // The hover stroke is attenuated at low speed, so one setting can have a
+      // slow equilibrium as well as a fast one. Scan down from the speed limit
+      // to bracket the fastest, or up from rest for the slowest; never mix them.
+      // Air-relative tip speed cannot stay below flight speed over a full cycle.
+      const scan = function* () {
+        if (slow) {
+          let below = null;
+          for (let speed = 0.05; speed < speedLimit; speed *= 1.4) {
+            const point = yield* evaluate(speed);
+            if (point.residual > 0) below = point; else if (below) return [below, point];
+          }
+          return null;
+        }
+        let above = yield* evaluate(speedLimit);
+        if (above.residual > 0) return null;
+        for (let speed = speedLimit * 0.72; speed > 0.05; speed *= 0.72) {
+          const point = yield* evaluate(speed);
+          if (point.residual > 0) return [point, above];
+          above = point;
+        }
+        return null;
+      };
+      const bracket = function* (speed) {
+        let at = yield* evaluate(speed);
+        const up = at.residual > 0;
+        for (let i = 0, step = 0.02; i < 12; i++, step *= 1.6) {
+          if (up && at.speedMps >= speedLimit) return null;
+          const next = yield* evaluate(Math.min(speedLimit, up ? at.speedMps * (1 + step) : at.speedMps / (1 + step)));
+          if (next.residual > 0 !== up) return up ? [at, next] : [next, at];
+          at = next;
+        }
+        return null;
+      };
+      const refine = function* ([below, above], tolerance) {
+        let solution = below;
+        for (let i = 0; i < 24; i++) {
+          const low = below.speedMps, high = above.speedMps, denominator = below.residual - above.residual;
+          const secant = denominator > 0 ? (low * -above.residual + high * below.residual) / denominator : (low + high) / 2;
+          solution = yield* evaluate(THREE.MathUtils.clamp(secant, low + (high - low) * 0.08, high - (high - low) * 0.08));
+          if (Math.abs(solution.residual) <= solution.directionalThrustGrams * tolerance) return solution;
+          if (solution.residual > 0) below = solution; else above = solution;
+        }
+        return null;
+      };
+      let hint = null, range = null;
+      if (rigid) {
+        // Scan with the baseline sweep, then correct with the gait's own sweep.
+        profile = { amplitude: 1 };
+        range = yield* scan();
+        hint = range && (yield* refine(range, 1e-2));
+        if (hint) profile = getSweepProfile(22, dirForward * hint.speedMps, dirClimb * hint.speedMps, frequency, length,
+          pilotMotionCommand(dirForward * hint.speedMps, dirClimb * hint.speedMps, frequency, length, patternScale));
+      } else hint = yield* solvePilotOperatingPoint(dirForward, dirClimb, demand, length, frequency, patternScale, true, speedLimit, slow);
+      range = hint && (yield* bracket(hint.speedMps));
+      const solution = range && (yield* refine(range, rigid ? 1e-3 : 1e-5));
+      if (!solution) return remember(null); // No verified force equilibrium below the limit.
       const forwardSpeedMps = dirForward * solution.speedMps, climbSpeedMps = dirClimb * solution.speedMps;
       if (!rigid) {
         solution.peakTipSpeedMps = samplePilotCycle(forwardSpeedMps, climbSpeedMps, frequency, length,
           true, 128, 0, 128, patternScale).peakTipSpeedMps;
         yield;
       }
-      const point = { ...solution, frequencyHz: frequency, patternScale, forwardSpeedMps, climbSpeedMps,
+      return remember({ ...solution, frequencyHz: frequency, patternScale, forwardSpeedMps, climbSpeedMps,
         patternCommandGrams: pilotMotionCommand(forwardSpeedMps, climbSpeedMps, frequency, length, patternScale),
-        validated: false };
-      if (pilotPointCache.size >= 1024) pilotPointCache.delete(pilotPointCache.keys().next().value);
-      pilotPointCache.set(key, point);
-      return point;
+        validated: false });
     }
     function* constrainPilotPattern(dirForward, dirClimb, demand, length, tipLimit, frequency,
-      requestedScale, powerBudget = Infinity, adjust = true, rigid = false) {
-      let scale = THREE.MathUtils.clamp(requestedScale, 0.005, 1);
-      const margin = rigid ? 1.03 : 1.02;
-      for (let attempt = 0; attempt < 8; attempt++) {
-        let point = yield* solvePilotOperatingPoint(dirForward, dirClimb, demand, length, frequency, scale, rigid);
-        if (!point) { if (!adjust) return null; scale *= 0.75; continue; }
-        const powerRatio = point.actuatorPowerWatts > powerBudget * 0.99
-          ? Math.cbrt(powerBudget * 0.99 / point.actuatorPowerWatts) : 1;
-        let tipRatio = point.peakTipSpeedMps * margin > tipLimit ? tipLimit / (point.peakTipSpeedMps * margin) : 1;
-        if (powerRatio === 1 && tipRatio === 1 && !rigid) {
-          let peak = point.peakTipSpeedMps;
-          for (let first = 0; first < 1024; first += 64) {
-            peak = Math.max(peak, samplePilotCycle(point.forwardSpeedMps, point.climbSpeedMps, frequency, length,
-              true, 1024, first, first + 64, scale).peakTipSpeedMps);
-            yield;
+      requestedScale, powerBudget = Infinity, adjust = true, slow = false) {
+      const margin = 1.02;
+      let scale = THREE.MathUtils.clamp(requestedScale, 0.02, 1);
+      for (let attempt = 0; attempt < 40 && scale >= 0.02; attempt++) {
+        const plan = yield* solvePilotOperatingPoint(dirForward, dirClimb, demand, length, frequency, scale, true, tipLimit, slow);
+        // The rigid estimate only rejects points far outside the limits. Peak
+        // elastic tip speed can rise as sweep shrinks, so near the limits every
+        // step down is tested; a failed step never implies smaller ones fail.
+        const excess = !plan ? 1 : Math.max(plan.peakTipSpeedMps / (tipLimit * 1.15), Math.cbrt(plan.actuatorPowerWatts / (powerBudget * 1.12)));
+        if (plan && excess <= 1) {
+          let point = yield* solvePilotOperatingPoint(dirForward, dirClimb, demand, length, frequency, scale, false, tipLimit, slow);
+          if (point && point.actuatorPowerWatts <= powerBudget * 0.99 && point.peakTipSpeedMps * margin <= tipLimit) {
+            let peak = point.peakTipSpeedMps;
+            for (let first = 0; first < 1024 && peak * margin <= tipLimit; first += 64) {
+              peak = Math.max(peak, samplePilotCycle(point.forwardSpeedMps, point.climbSpeedMps, frequency, length,
+                true, 1024, first, first + 64, scale).peakTipSpeedMps);
+              yield;
+            }
+            if (peak * margin <= tipLimit) {
+              point = { ...point, peakTipSpeedMps: peak, validated: true, slow };
+              rememberPilotPoint(dirForward, dirClimb, length, tipLimit, point);
+              return point;
+            }
           }
-          point = { ...point, peakTipSpeedMps: peak };
-          tipRatio = peak * margin > tipLimit ? tipLimit / (peak * margin) : 1;
         }
-        if (powerRatio === 1 && tipRatio === 1) {
-          const accepted = { ...point, validated: !rigid };
-          if (!rigid) rememberPilotPoint(dirForward, dirClimb, length, tipLimit, accepted);
-          return accepted;
-        }
-        // Strict curve probes retain their requested amplitude; never silently
-        // substitute a smaller pattern and attribute it to the original point.
         if (!adjust) return null;
-        scale *= 0.98 * Math.min(powerRatio, tipRatio);
-        if (scale < 0.005) return null;
+        scale *= excess > 1 ? THREE.MathUtils.clamp(1 / excess, 0.5, 0.97) : attempt < 12 ? 0.97 : 0.9;
       }
       return null;
     }
@@ -4638,8 +4685,9 @@ function Widget() {
       yield;
       let maximumWatts = hoverPower;
       const points = [];
-      for (const frequency of [4, 8, 16, 24, 32, 48, 60]) {
-        const point = yield* constrainPilotPattern(1, 0, 1, length, tipLimit, frequency, 1, Infinity, true, false);
+      for (const frequency of [2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 60]) {
+        const point = (yield* constrainPilotPattern(1, 0, 1, length, tipLimit, frequency, 1))
+          ?? (yield* constrainPilotPattern(1, 0, 1, length, tipLimit, frequency, 1, Infinity, true, true));
         if (point) { points.push(point); maximumWatts = Math.max(maximumWatts, point.actuatorPowerWatts); }
       }
       const reference = { hoverWatts: hoverPower, maximumWatts, points };
@@ -4651,7 +4699,7 @@ function Widget() {
     const pilotCurveCache = new Map(), pilotValidatedCache = new Map();
     const rememberPilotPoint = (forward, climb, length, tipLimit, point) => {
       const key = pilotCurveKey(forward, climb, length, tipLimit), points = pilotValidatedCache.get(key) || [];
-      if (!points.some(p => p.frequencyHz === point.frequencyHz && p.patternScale === point.patternScale)) points.push(point);
+      if (!points.some(p => p.frequencyHz === point.frequencyHz && p.patternScale === point.patternScale && p.slow === point.slow)) points.push(point);
       if (points.length > 96) points.shift();
       if (pilotValidatedCache.size >= 24 && !pilotValidatedCache.has(key)) pilotValidatedCache.delete(pilotValidatedCache.keys().next().value);
       pilotValidatedCache.set(key, points);
@@ -4660,41 +4708,30 @@ function Widget() {
       const key = pilotCurveKey(dirForward, dirClimb, length, tipLimit);
       let curve = pilotCurveCache.get(key);
       if (!curve) {
-        curve = { points: new Map(), completed: new Set(), complete: false,
-          frequencies: [2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 60], neighborsAdded: false };
+        curve = { points: new Map(), completed: new Set(), complete: false };
         if (pilotCurveCache.size >= 12) pilotCurveCache.delete(pilotCurveCache.keys().next().value);
         pilotCurveCache.set(key, curve);
       }
       if (curve.complete) { yield; return [...curve.points.values()]; }
-      const reference = yield* getPilotPowerReference(length, tipLimit);
-      // These force equilibria do not depend on throttle. Power demand selects
-      // a point on their power/thrust curves, so slider edits reuse the work.
-      for (let index = 0; index < curve.frequencies.length; index++) {
-        const frequency = curve.frequencies[index];
-        if (!curve.completed.has(frequency)) {
-          const edge = yield* constrainPilotPattern(dirForward, dirClimb, 1, length, tipLimit, frequency, 1, Infinity, true, true);
-          if (edge) {
-            curve.points.set(`${frequency}:${edge.patternScale}`, edge);
-            const nominal = Math.min(1, tipLimit / (2 * Math.PI * frequency * (length + wingSpanRootX / sceneUnitsPerMeter) * 1.2));
-            const scales = new Set([...[0.12, 0.25, 0.45, 0.7].map(factor => edge.patternScale * factor),
-              ...[0.6, 0.85, 1, 1.15].map(factor => Math.min(1, nominal * factor))]);
-            for (const scale of scales) {
-              if (scale < 0.005) continue;
-              const point = yield* constrainPilotPattern(dirForward, dirClimb, 1, length, tipLimit, frequency, scale, Infinity, false, true);
-              if (point) curve.points.set(`${frequency}:${scale}`, point);
-            }
+      // Rigid force equilibria do not depend on throttle. Power demand selects
+      // a point on these curves, so slider edits reuse the work. Points just
+      // past the tip limit are kept to locate the feasible boundary.
+      for (const frequency of [2, 2.5, 3, 4, 5, 6, 8, 10, 13, 17, 22, 28, 36, 46, 60]) {
+        if (curve.completed.has(frequency)) continue;
+        // The slow branch matters only where the fast one breaks the tip limit.
+        let fastDone = false;
+        for (const scale of [0.13, 0.19, 0.26, 0.35, 0.45, 0.57, 0.7, 0.85, 1]) {
+          const fast = fastDone ? null : yield* solvePilotOperatingPoint(dirForward, dirClimb, 1, length, frequency, scale, true, tipLimit);
+          if (fast) {
+            curve.points.set(`${frequency}:${scale}`, { ...fast, slow: false });
+            fastDone = fast.peakTipSpeedMps > tipLimit * 1.15;
+            if (fast.peakTipSpeedMps <= tipLimit) continue;
           }
-          curve.completed.add(frequency);
+          const slow = yield* solvePilotOperatingPoint(dirForward, dirClimb, 1, length, frequency, scale, true, tipLimit, true);
+          if (slow && !(fast && slow.speedMps > fast.speedMps * 0.98)) curve.points.set(`${frequency}:${scale}:slow`, { ...slow, slow: true });
+          if (fastDone && !(slow?.peakTipSpeedMps <= tipLimit * 1.15)) break;
         }
-        if (index === curve.frequencies.length - 1 && !curve.neighborsAdded) {
-          let best = null;
-          for (const point of curve.points.values()) if (point.actuatorPowerWatts <= reference.maximumWatts * 0.99 && isBetterPilotPoint(point, best)) best = point;
-          if (best) for (const delta of [-2, -1, 1, 2]) {
-            const hz = best.frequencyHz + delta;
-            if (hz >= 2 && hz <= 60 && !curve.frequencies.includes(hz)) curve.frequencies.push(hz);
-          }
-          curve.neighborsAdded = true;
-        }
+        curve.completed.add(frequency);
       }
       curve.complete = true;
       return [...curve.points.values()];
@@ -4731,51 +4768,50 @@ function Widget() {
       if (best) yield { point: publishable(best) }; // Immediate, already-verified response to a warm slider edit.
       const curve = yield* getPilotThrustCurve(dirForward, dirClimb, length, tipLimit);
       const seeds = [];
-      for (const frequency of new Set(curve.map(point => point.frequencyHz))) {
-        const points = curve.filter(point => point.frequencyHz === frequency).sort((a, b) => a.patternScale - b.patternScale);
-        let seed = null;
-        for (const point of points) if (point.actuatorPowerWatts <= powerBudget * 0.985 && isBetterPilotPoint(point, seed)) seed = point;
-        let scale = seed?.patternScale, score = seed?.directionalThrustGrams ?? 0;
-        // Interpolate the active power boundary from the cached curve. Validate
-        // this one coordinate, rather than rebuilding the entire Hz search.
-        for (let i = 1; i < points.length; i++) {
-          const low = points[i - 1], high = points[i];
-          if (low.actuatorPowerWatts <= powerBudget * 0.985 && high.actuatorPowerWatts > powerBudget * 0.985) {
-            const t = (powerBudget * 0.985 - low.actuatorPowerWatts) / (high.actuatorPowerWatts - low.actuatorPowerWatts);
-            const estimate = low.directionalThrustGrams + t * (high.directionalThrustGrams - low.directionalThrustGrams);
-            if (estimate >= score) {
-              score = estimate;
-              scale = low.actuatorPowerWatts > 0 && high.actuatorPowerWatts > low.actuatorPowerWatts
-                ? Math.exp(Math.log(low.patternScale) + Math.log(powerBudget * 0.985 / low.actuatorPowerWatts)
-                  / Math.log(high.actuatorPowerWatts / low.actuatorPowerWatts) * Math.log(high.patternScale / low.patternScale))
-                : Math.cbrt(low.patternScale ** 3 + t * (high.patternScale ** 3 - low.patternScale ** 3));
-            }
-          }
-        }
-        if (scale > 0) seeds.push({ frequencyHz: frequency, patternScale: scale, score });
+      const powerLimit = powerBudget * 0.985, planTipLimit = tipLimit / 1.02;
+      for (const frequency of new Set(curve.map(point => point.frequencyHz))) for (const slow of [false, true]) {
+        const points = curve.filter(point => point.frequencyHz === frequency && point.slow === slow).sort((a, b) => a.patternScale - b.patternScale);
+        const feasible = point => point.actuatorPowerWatts <= powerLimit && point.peakTipSpeedMps <= planTipLimit;
+        let scale = 0, score = 0;
+        points.forEach((low, i) => {
+          if (!feasible(low)) return;
+          if (low.directionalThrustGrams > score) { score = low.directionalThrustGrams; scale = low.patternScale; }
+          const high = points[i + 1];
+          if (!high || feasible(high)) return;
+          // Interpolate to the first active power or tip-speed boundary.
+          const fraction = (from, to, limit) => to > limit && from > 0 ? Math.log(limit / from) / Math.log(to / from) : 1;
+          const t = Math.min(fraction(low.actuatorPowerWatts, high.actuatorPowerWatts, powerLimit),
+            fraction(low.peakTipSpeedMps, high.peakTipSpeedMps, planTipLimit));
+          const estimate = low.directionalThrustGrams + t * (high.directionalThrustGrams - low.directionalThrustGrams);
+          if (estimate > score) { score = estimate; scale = low.patternScale * Math.pow(high.patternScale / low.patternScale, t); }
+        });
+        if (scale > 0) seeds.push({ frequencyHz: frequency, patternScale: scale, score, slow });
       }
       seeds.sort((a, b) => b.score - a.score);
       const validated = [];
       // Throttle changes power only; the curve's aerodynamic force is not
       // multiplied by throttle a second time.
-      for (const seed of seeds.slice(0, 3)) {
-        const point = yield* constrainPilotPattern(dirForward, dirClimb, 1, length, tipLimit,
-          seed.frequencyHz, seed.patternScale, powerBudget, true, false);
-        if (point) {
-          validated.push(point);
-          if (isBetterPilotPoint(point, best)) { best = point; yield { point: publishable(best) }; }
-        }
+      const tryPoint = function* (frequency, scale, slow, adjust = true) {
+        const point = yield* constrainPilotPattern(dirForward, dirClimb, 1, length, tipLimit, frequency, scale, powerBudget, adjust, slow);
+        if (point) validated.push(point);
+        if (!isBetterPilotPoint(point, best)) return false;
+        best = point;
+        return true;
+      };
+      for (const seed of seeds.slice(0, 4))
+        if (yield* tryPoint(seed.frequencyHz, seed.patternScale * 1.04, seed.slow)) yield { point: publishable(best) };
+      // Refine frequency and sweep together around the best verified point.
+      if (best) for (const ratio of [1.12, 1.05, 1.02]) for (const step of [ratio, 1 / ratio]) {
+        const frequency = THREE.MathUtils.clamp(Math.round(best.frequencyHz * step * 10) / 10, 2, 60);
+        if (frequency !== best.frequencyHz && (yield* tryPoint(frequency,
+          best.patternScale * Math.max(1, best.frequencyHz / frequency) * 1.03, best.slow))) yield { point: publishable(best) };
       }
       if (best) {
-        let low = best.patternScale, high = Math.min(1, low * 1.12 + 0.0001);
+        let low = best.patternScale, high = Math.min(1, low * 1.03);
         const frequency = best.frequencyHz;
-        for (let i = 0; i < 4 && high - low > 1e-5; i++) {
+        for (let i = 0; i < 3 && high - low > 1e-4; i++) {
           const scale = (low + high) / 2;
-          const point = yield* constrainPilotPattern(dirForward, dirClimb, 1, length, tipLimit, frequency, scale, powerBudget, false, false);
-          if (point) {
-            low = scale; validated.push(point);
-            if (isBetterPilotPoint(point, best)) { best = point; yield { point: publishable(best) }; }
-          } else high = scale;
+          if (yield* tryPoint(frequency, scale, best.slow, false)) low = scale; else high = scale;
         }
       }
       if (!best) return { frequencyHz: 0, forwardSpeedMps: 0, climbSpeedMps: 0, patternScale: 1,
@@ -4847,10 +4883,10 @@ function Widget() {
       for (const [key, values] of (Array.isArray(data.curves) ? data.curves : []).slice(-6)) {
         const config = configuration(key, true);
         if (!config || !Array.isArray(values)) continue;
-        const points = values.slice(0, 512).map(p => point(p, config.length)).filter(p => p && p.peakTipSpeedMps <= config.limit);
+        const points = values.slice(0, 512).map(p => point(p, config.length)).filter(Boolean);
         if (!points.length || points.length !== values.length) continue;
-        pilotCurveCache.set(key, { points: new Map(points.map(p => [`${p.frequencyHz}:${p.patternScale}`, p])),
-          completed: new Set(points.map(p => p.frequencyHz)), frequencies: [...new Set(points.map(p => p.frequencyHz))], complete: true, neighborsAdded: true });
+        pilotCurveCache.set(key, { points: new Map(points.map(p => [`${p.frequencyHz}:${p.patternScale}${p.slow ? ":slow" : ""}`, p])),
+          completed: new Set(points.map(p => p.frequencyHz)), complete: true });
       }
       for (const [key, values] of (Array.isArray(data.validated) ? data.validated : []).slice(-12)) {
         const config = configuration(key, true);
@@ -4869,7 +4905,50 @@ function Widget() {
           || (finite(restored.requestedPowerWatts) && restored.actuatorPowerWatts > restored.requestedPowerWatts)) continue;
         pilotSolutionCache.set(key, restored);
       }
+      // The page also restores after every worker solve; keep its copy bounded.
+      for (const [cache, limit] of [[pilotPowerReferenceCache, 24], [pilotCurveCache, 12], [pilotValidatedCache, 24], [pilotSolutionCache, 32]])
+        while (cache.size > limit) cache.delete(cache.keys().next().value);
       return true;
+    };
+    // Three.js r161 formulas for the few math types the solver needs. The worker
+    // carries this source instead of importing the CDN module, which the page's
+    // worker-src policy (HTTP) and redirect rules (file://) both block.
+    const createPilotMath = () => {
+      const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+      class Vector3 {
+        constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+        set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
+        lengthSq() { return this.x * this.x + this.y * this.y + this.z * this.z; }
+        length() { return Math.sqrt(this.lengthSq()); }
+        normalize() { return this.multiplyScalar(1 / (this.length() || 1)); }
+        multiplyScalar(s) { this.x *= s; this.y *= s; this.z *= s; return this; }
+        dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
+        applyQuaternion(q) {
+          const vx = this.x, vy = this.y, vz = this.z, qx = q.x, qy = q.y, qz = q.z, qw = q.w;
+          const tx = 2 * (qy * vz - qz * vy), ty = 2 * (qz * vx - qx * vz), tz = 2 * (qx * vy - qy * vx);
+          this.x = vx + qw * tx + qy * tz - qz * ty;
+          this.y = vy + qw * ty + qz * tx - qx * tz;
+          this.z = vz + qw * tz + qx * ty - qy * tx;
+          return this;
+        }
+      }
+      class Euler { set(x, y, z, order) { this.x = x; this.y = y; this.z = z; this.order = order; return this; } }
+      class Quaternion {
+        constructor() { this.x = 0; this.y = 0; this.z = 0; this.w = 1; }
+        setFromEuler({ x, y, z, order }) {
+          if (order !== "ZYX") throw new Error("Pilot math supports ZYX only");
+          const c1 = Math.cos(x / 2), c2 = Math.cos(y / 2), c3 = Math.cos(z / 2);
+          const s1 = Math.sin(x / 2), s2 = Math.sin(y / 2), s3 = Math.sin(z / 2);
+          this.x = s1 * c2 * c3 - c1 * s2 * s3;
+          this.y = c1 * s2 * c3 + s1 * c2 * s3;
+          this.z = c1 * c2 * s3 - s1 * s2 * c3;
+          this.w = c1 * c2 * c3 + s1 * s2 * s3;
+          return this;
+        }
+      }
+      return { Vector3, Euler, Quaternion, MathUtils: { clamp, lerp: (a, b, t) => (1 - t) * a + t * b,
+        degToRad: degrees => degrees * (Math.PI / 180),
+        smoothstep: (x, min, max) => { if (x <= min) return 0; if (x >= max) return 1; x = (x - min) / (max - min); return x * x * (3 - 2 * x); } } };
     };
     const createPilotSolverRunner = (publish, prewarm = true) => {
       const functions = { computeWingAreaSquareMeters, computeThrustLimitEnvelope, computeKinematics,
@@ -4936,7 +5015,7 @@ function Widget() {
       const fallback = () => { cancelTimer(); job = latest ? solvePilotControls(...latest) : null; if (job) timer = setTimeout(fallbackStep, 0); };
       if (typeof Worker !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
         try {
-          const source = `import * as THREE from 'https://widgetlibs.static.usercontent.goog/three-zJ0emrRB.js';
+          const source = `const THREE = (${createPilotMath.toString()})();
 const wingPlanform = ${JSON.stringify(wingPlanform)}, forceReferenceWingAreaSquareMeters = ${forceReferenceWingAreaSquareMeters};
 const baseWingLength = ${baseWingLength}, sceneUnitsPerMeter = ${sceneUnitsPerMeter}, wingSpanRootX = ${wingSpanRootX};
 const tempQuat = new THREE.Quaternion(), tempEuler = new THREE.Euler();
@@ -4978,7 +5057,7 @@ self.onmessage = ({data}) => {
   if (job) timer = setTimeout(step, 0);
 };`;
           url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
-          worker = new Worker(url, { type: "module" });
+          worker = new Worker(url);
           worker.onmessage = ({ data }) => {
             if (!live) return;
             if (data.cache) { if (restorePilotCurveCache(data.cache)) { restoredCache = data.cache; queueCache(data.cache); } return; }
@@ -5018,6 +5097,10 @@ self.onmessage = ({data}) => {
       lastPilotInputKey = key; framingInputEpoch++; lastPilotInputAt = performance.now();
       pilotOptimizationSettled = false; pilotSolver.request(inputs);
     };
+    sceneObjectsRef.current.resizeFlight = (flight, from, to) => {
+      const scale = (flight.patternScale ?? 1) * Math.min(1, (wingSpanRootX + baseWingLength * from) / (wingSpanRootX + baseWingLength * to));
+      return { ...flight, patternScale: scale, patternCommandGrams: pilotMotionCommand(flight.forwardSpeedMps, flight.climbSpeedMps, flight.frequencyHz, to, scale) };
+    };
     sceneObjectsRef.current.cancelPilotFlight = () => { pilotSolver.cancel(); lastPilotInputKey = null; pilotOptimizationSettled = true; };
     // Center and frame the assembly, swept wing and trace only. Airflow may
     // extend outside the viewport; the user can zoom out to see more of it.
@@ -5041,7 +5124,7 @@ self.onmessage = ({data}) => {
       let vertex = 0;
       for (let sample = 0; sample < traceSamples; sample++) {
         const kin = computeKinematics(sample / traceSamples * 2 * Math.PI, featherPitchRef.current,
-          forwardVelRef.current, climbVelRef.current, flapFreqRef.current, length, thrustLimitGramsRef.current);
+          forwardVelRef.current, climbVelRef.current, poseFrequency(flapFreqRef.current), length, thrustLimitGramsRef.current);
         for (const section of sections) for (const fraction of [0, 0.5, 1]) {
           const chord = section.chordMeters * sceneUnitsPerMeter;
           const y = wingPlanform.camberFraction * Math.sin(Math.PI * fraction) * chord, z = fraction * chord;
@@ -5053,6 +5136,8 @@ self.onmessage = ({data}) => {
         }
       }
     };
+    const fallbackFraming = { idealRadius: 12, minRadius: 4, maxRadius: 30, depthBehindCenter: 5 };
+    let lastFiniteFraming = fallbackFraming;
     const updateFramingBounds = (now = performance.now(), force = false) => {
       if (isWingStowedRef.current || wingTransitionRef.current) return;
       const settingsKey = [wingLengthMetersRef.current, flapFreqRef.current,
@@ -5068,7 +5153,11 @@ self.onmessage = ({data}) => {
         framingBounds.expandByScalar(0.12);
       }
       if (shouldCenterFraming({ inputEpoch: framingInputEpoch, settingsKey, lastInputAt: lastPilotInputAt,
-        lastSolutionAt: lastPilotSolutionAt, settled: pilotOptimizationSettled, now, force })) framingBounds.getCenter(targetDynamicCenter);
+        lastSolutionAt: lastPilotSolutionAt, settled: pilotOptimizationSettled, now, force })) {
+        // A non-finite center would poison the camera until reload.
+        framingBounds.getCenter(framingPoint);
+        if (Number.isFinite(framingPoint.x + framingPoint.y + framingPoint.z)) targetDynamicCenter.copy(framingPoint);
+      }
     };
     const computeAssemblyFraming = (orbitTheta = 0.62, orbitPhi = 1.05) => {
       framingForward.set(
@@ -5120,7 +5209,8 @@ self.onmessage = ({data}) => {
         framingPlaneMax[2] - centerDepth - centerVertical,
         framingPlaneMax[3] - centerDepth + centerVertical
       );
-      return {
+      if (!Number.isFinite(fitRadius)) return lastFiniteFraming;
+      return lastFiniteFraming = {
         idealRadius: Math.max(1, fitRadius),
         minRadius: Math.max(0.36, fitRadius * 0.36),
         maxRadius: Math.max(2.5, fitRadius * 2.5),
@@ -5251,7 +5341,7 @@ self.onmessage = ({data}) => {
           lastForwardVel,
           lastClimbVel,
           lastWingLengthMeters,
-          lastFlapFreq,
+          poseFrequency(lastFlapFreq),
           lastThrustLimitGrams
         );
       }
@@ -5266,7 +5356,7 @@ self.onmessage = ({data}) => {
         featherPitchRef.current,
         forwardVelRef.current,
         climbVelRef.current,
-        realFreq,
+        poseFrequency(realFreq),
         wingLengthMetersRef.current,
         thrustLimitGramsRef.current
       ), now);
@@ -5452,7 +5542,7 @@ self.onmessage = ({data}) => {
         featherPitchRef.current,
         vx,
         vz,
-        realFreq,
+        poseFrequency(realFreq),
         currentWingLengthMeters,
         currentLimitGrams
       );
@@ -5465,7 +5555,7 @@ self.onmessage = ({data}) => {
         featherPitchRef.current,
         vx,
         vz,
-        realFreq,
+        poseFrequency(realFreq),
         currentWingLengthMeters,
         currentLimitGrams
       );
@@ -5532,6 +5622,7 @@ self.onmessage = ({data}) => {
       pilotSolver.dispose();
       sceneObjectsRef.current.requestPilotFlight = null;
       sceneObjectsRef.current.cancelPilotFlight = null;
+      sceneObjectsRef.current.resizeFlight = null;
       sceneObjectsRef.current.holdCamera = null;
       sceneObjectsRef.current.resumeCameraFraming = null;
       sceneObjectsRef.current.beginWingTransition = null;
@@ -5792,7 +5883,9 @@ self.onmessage = ({data}) => {
           label: "Wing length",
           disabled: isWingStowed || isWingTransitioning,
           value: [wingLengthMeters],
-          onValueChange: ([v]) => { sceneObjectsRef.current.resumeCameraFraming?.(); setWingLengthMeters(v); setFrequencyOverride(null); },
+          onValueChange: ([v]) => { sceneObjectsRef.current.resumeCameraFraming?.();
+            setFlight(previous => sceneObjectsRef.current.resizeFlight?.(previous, wingLengthMeters, v) ?? previous);
+            setWingLengthMeters(v); setFrequencyOverride(null); },
           min: 1,
           max: 10,
           step: 0.1,

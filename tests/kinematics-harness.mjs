@@ -66,7 +66,8 @@ export const model = vm.runInContext(`${geometrySource}\n${html.slice(start, end
   pilot: solvePilotControls, pilotCycle: samplePilotCycle, motionCommand: pilotMotionCommand, baselinePilot: solveFullPatternPilotControls,
   resistance: computePilotResistance, operatingPoint: solvePilotOperatingPoint,
   constrainPattern: constrainPilotPattern, powerReference: getPilotPowerReference, betterPilotPoint: isBetterPilotPoint, curve: getPilotThrustCurve,
-  exportCurves: exportPilotCurveCache, restoreCurves: restorePilotCurveCache
+  exportCurves: exportPilotCurveCache, restoreCurves: restorePilotCurveCache,
+  solutionCount: () => pilotSolutionCache.size, pilotMath: createPilotMath
 });`, context);
 export const contributions = context.traceContributions;
 export const colors = color.array;

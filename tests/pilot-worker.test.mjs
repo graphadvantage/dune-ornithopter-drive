@@ -30,7 +30,13 @@ test('module worker runs the same untouched model and pilot kernel as the cooper
   const fallback=setup(false),worker=setup(true),input=[.01,0,null,1,340];
   fallback.runner.request(input);worker.runner.request(input);
   fallback.drain();worker.drain();
-  assert.deepEqual(structuredClone(worker.points),structuredClone(fallback.points));
+  // The harness and worker use algebraically equal rotations that differ in the last bits.
+  const close=(a,b,path)=>{
+    if(typeof a==='number'&&Number.isFinite(a))return assert.ok(Math.abs(a-b)<=1e-9*Math.max(1,Math.abs(a)),`${path}: ${a} vs ${b}`);
+    if(a===null||typeof a!=='object')return assert.equal(a,b,path);
+    assert.deepEqual(Object.keys(a),Object.keys(b),path);for(const key of Object.keys(a))close(a[key],b[key],`${path}.${key}`);
+  };
+  close(worker.points,fallback.points,'points');
   assert.ok(worker.source.includes('const computeKinematics ='));
   fallback.runner.dispose();worker.runner.dispose();assert.equal(worker.revoked,true);
 });
