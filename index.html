@@ -2112,6 +2112,17 @@ function Widget() {
     const computeKinematics = (phase, pitchAmpDeg, vx, vz, freqHz = flapFreqRef.current, spanScale = wingLengthScaleRef.current, limitGrams = thrustLimitGramsRef.current, sweepProfile = null) => {
       const profile = sweepProfile || getSweepProfile(pitchAmpDeg, vx, vz, freqHz, spanScale, limitGrams);
       const flowDirection = vx < 0 ? -1 : 1;
+      const strokeDirection = vz < 0 ? -1 : 1;
+      // Reparameterize TIME, not the spatial 2:1 Lissajous curve. The powered
+      // half takes ~57% of a cycle; unloaded recovery takes ~43%. Solve
+      // clockPhase = strokePhase - timingBias * sin(strokePhase).
+      const timingBias = 0.22 * strokeDirection;
+      let strokePhase = phase;
+      for (let i = 0; i < 5; i++) {
+        strokePhase -= (strokePhase - timingBias * Math.sin(strokePhase) - phase)
+          / (1 - timingBias * Math.cos(strokePhase));
+      }
+      const phaseRate = 1 / (1 - timingBias * Math.cos(strokePhase));
       const { ampScale } = computeThrustLimitEnvelope(
         vx,
         vz,
@@ -2135,14 +2146,15 @@ function Widget() {
         24
       ) * effectiveAmpScale * profile.amplitude;
       const strokePlaneTilt = THREE.MathUtils.clamp(vx * 0.085, -0.45, 0.45);
-      const rawFlapRad = THREE.MathUtils.degToRad(strokeAmpDeg) * Math.sin(phase) + THREE.MathUtils.degToRad(strokeOffsetDeg);
-      const baseSweepRad = flowDirection * THREE.MathUtils.degToRad(sweepAmpDeg) * Math.sin(2 * phase + profile.phase);
+      const rawFlapRad = THREE.MathUtils.degToRad(strokeAmpDeg) * Math.sin(strokePhase) + THREE.MathUtils.degToRad(strokeOffsetDeg);
+      const baseSweepRad = flowDirection * THREE.MathUtils.degToRad(sweepAmpDeg) * Math.sin(2 * strokePhase);
       const strokeRad = rawFlapRad * Math.cos(strokePlaneTilt);
       const sweepRad = baseSweepRad - rawFlapRad * Math.sin(strokePlaneTilt);
       const rRef = wingSpanRootX + 0.72 * baseWingLength * spanScale;
-      const omegaEff = 2 * Math.PI * Math.max(2, freqHz);
-      const dRawFlapDt = THREE.MathUtils.degToRad(strokeAmpDeg) * Math.cos(phase) * omegaEff;
-      const dBaseSweepDt = flowDirection * THREE.MathUtils.degToRad(sweepAmpDeg) * 2 * Math.cos(2 * phase + profile.phase) * omegaEff;
+      const cycleOmega = 2 * Math.PI * Math.max(2, freqHz);
+      const omegaEff = cycleOmega * phaseRate;
+      const dRawFlapDt = THREE.MathUtils.degToRad(strokeAmpDeg) * Math.cos(strokePhase) * omegaEff;
+      const dBaseSweepDt = flowDirection * THREE.MathUtils.degToRad(sweepAmpDeg) * 2 * Math.cos(2 * strokePhase) * omegaEff;
       const dStrokeDt = dRawFlapDt * Math.cos(strokePlaneTilt);
       const dSweepDt = dBaseSweepDt - dRawFlapDt * Math.sin(strokePlaneTilt);
       const vWingX = -rRef * (Math.sin(sweepRad) * dSweepDt * Math.cos(strokeRad)
@@ -2156,9 +2168,8 @@ function Widget() {
       const effAirZ = flowDirection * Math.max(0.85, inducedChordInflow - flowDirection * vWingZ * 0.65);
       const peakStrokeRate = Math.max(
         0.05,
-        THREE.MathUtils.degToRad(strokeAmpDeg) * omegaEff
+        THREE.MathUtils.degToRad(strokeAmpDeg) * cycleOmega
       );
-      const strokeDirection = vz < 0 ? -1 : 1;
       const powerStrokeFactor = THREE.MathUtils.clamp(
         -dStrokeDt * strokeDirection / peakStrokeRate,
         -1,
@@ -2172,13 +2183,13 @@ function Widget() {
       ) * effectiveAmpScale;
       // Recovery is edge-on to local flow. Reversing flight flips the blade
       // normal as well as the powered AoA, keeping the spar ahead of the cloth.
-      const targetAoADeg = basePowerAoADeg * powerBlend * strokeDirection * flowDirection;
+      let targetAoADeg = basePowerAoADeg * powerBlend * strokeDirection * flowDirection;
       const freqFactor = (0.25 + Math.pow(THREE.MathUtils.clamp(freqHz / 30, 0, 1), 1.15) * 1.25) * effectiveAmpScale;
       const airspeedMag = Math.hypot(vx, vz);
       const velFactor = 1 + airspeedMag / 6.4 * 0.68;
       const spanCompliance = Math.pow(spanScale, 0.56);
       const aeroLoadGain = freqFactor * velFactor * spanCompliance;
-      const strokeRateNorm = Math.cos(phase) * (strokeAmpDeg / 32);
+      const strokeRateNorm = Math.cos(strokePhase) * (strokeAmpDeg / 32) * phaseRate;
       const steadyLiftBias = 0.045 * (1 + vz * 0.14 + Math.abs(vx) * 0.08) * effectiveAmpScale;
       // Deflections are in the blade frame: turning the spar-leading blade
       // around for reverse flips local bending, while local trailing sweep stays.
@@ -2187,7 +2198,7 @@ function Widget() {
         -0.85,
         0.85
       );
-      const sweepRateNorm = Math.cos(2 * phase + profile.phase) * (sweepAmpDeg / 14);
+      const sweepRateNorm = Math.cos(2 * strokePhase) * (sweepAmpDeg / 14) * phaseRate;
       const tipSweepZ = THREE.MathUtils.clamp(
         (-0.075 * sweepRateNorm + Math.abs(vx) * 0.022 * effectiveAmpScale) * aeroLoadGain,
         -0.36,
@@ -2213,19 +2224,55 @@ function Widget() {
       const localAirY = -Math.sin(strokeRad) * vAirX + Math.cos(strokeRad) * vAirY;
       const localAirZ = Math.sin(sweepRad) * xAfterStroke + Math.cos(sweepRad) * effAirZ;
       const sectionSpeed = Math.max(1e-6, Math.hypot(localAirY, localAirZ));
-      const targetTangent = Math.tan(THREE.MathUtils.degToRad(targetAoADeg));
-      const correctionRatio = -localAirX * normalX
-        / (sectionSpeed * Math.hypot(normalYZ, targetTangent));
-      const pitchOffset = Math.atan2(targetTangent, normalYZ)
-        + Math.asin(THREE.MathUtils.clamp(correctionRatio, -1, 1));
-      // Almost spanwise inflow can leave too little chordwise authority to
-      // attain the target. Keep the spar upstream rather than flip the blade.
-      const leadingOffset = Math.abs(correctionRatio) <= 1 && Math.cos(pitchOffset) > 0
-        ? pitchOffset : 0;
-      const pitchRad = -Math.atan2(localAirY, localAirZ) + leadingOffset - twist;
+      const solveSectionAngle = (aoaDeg) => {
+        const targetTangent = Math.tan(THREE.MathUtils.degToRad(aoaDeg));
+        const correctionRatio = -localAirX * normalX
+          / (sectionSpeed * Math.hypot(normalYZ, targetTangent));
+        const pitchOffset = Math.atan2(targetTangent, normalYZ)
+          + Math.asin(THREE.MathUtils.clamp(correctionRatio, -1, 1));
+        // Near spanwise inflow pitch can lose authority. Keep the spar ahead.
+        const leadingOffset = Math.abs(correctionRatio) <= 1 && Math.cos(pitchOffset) > 0
+          ? pitchOffset : 0;
+        return -Math.atan2(localAirY, localAirZ) + leadingOffset;
+      };
+      // A power AoA that is too large for the current inflow can cause braking,
+      // especially with short wings at low frequency. Reduce the actual AoA
+      // where necessary; trace colors continue to show the resulting force.
+      const referenceY = vx === 0 && vz === 0 ? -1 : -vz;
+      const referenceZ = vx;
+      const referenceAfterStrokeX = Math.sin(strokeRad) * referenceY;
+      const localReferenceX = Math.cos(sweepRad) * referenceAfterStrokeX - Math.sin(sweepRad) * referenceZ;
+      const localReferenceY = Math.cos(strokeRad) * referenceY;
+      const localReferenceZ = Math.sin(sweepRad) * referenceAfterStrokeX + Math.cos(sweepRad) * referenceZ;
+      const usefulReaction = (angle) => {
+        const normalY = normalYZ * Math.cos(angle);
+        const normalZ = normalYZ * Math.sin(angle);
+        const normalFlow = normalX * localAirX + normalY * localAirY + normalZ * localAirZ;
+        return -normalFlow * Math.abs(normalFlow)
+          * (normalX * localReferenceX + normalY * localReferenceY + normalZ * localReferenceZ);
+      };
+      if (targetAoADeg !== 0) {
+        const requestedAoA = targetAoADeg;
+        let weightedAoA = 0;
+        let totalWeight = 0;
+        for (const scale of [0.25, 0.5, 0.75, 1]) {
+          const candidateAoA = requestedAoA * scale;
+          const contribution = Math.max(0, usefulReaction(solveSectionAngle(candidateAoA)));
+          const weight = contribution * contribution;
+          weightedAoA += weight * candidateAoA;
+          totalWeight += weight;
+        }
+        // Smooth force weighting avoids jumping between discrete AoA choices.
+        // Feather when none of the requested loading range is useful.
+        targetAoADeg = totalWeight > 1e-12 ? weightedAoA / totalWeight : 0;
+      }
+      const sectionAngle = solveSectionAngle(targetAoADeg);
+      const pitchRad = sectionAngle - twist;
       tempEuler.set(pitchRad, sweepRad, strokeRad, "ZYX");
       tempQuat.setFromEuler(tempEuler);
       return {
+        strokePhase,
+        phaseRate,
         strokeRad,
         sweepRad,
         pitchRad,
@@ -2268,7 +2315,7 @@ function Widget() {
       const forward = Math.abs(vx);
       const key = [pitchAmpDeg, forward, vz, freqHz, spanScale, limitGrams].join(",");
       if (sweepProfileCache.has(key)) return sweepProfileCache.get(key);
-      const baseline = { amplitude: 1, phase: 0 };
+      const baseline = { amplitude: 1 };
       let selected = baseline;
       if (limitGrams > 0) {
         const reference = new THREE.Vector3(0, -vz, forward);
@@ -2277,37 +2324,47 @@ function Widget() {
         const candidates = [];
         const samples = 72;
         for (const amplitude of [0.65, 1, 1.35]) {
-          for (const phase of [-Math.PI / 3, -Math.PI / 6, 0, Math.PI / 6, Math.PI / 3]) {
-            const profile = { amplitude, phase };
-            let useful = 0;
-            let braking = 0;
-            let work = 0;
-            for (let i = 0; i < samples; i++) {
-              const kin = computeKinematics(i / samples * 2 * Math.PI,
-                pitchAmpDeg, forward, vz, freqHz, spanScale, limitGrams, profile);
-              const { reaction, airSpeed } = evaluateSectionReaction(kin, spanScale);
-              const contribution = reaction.dot(reference);
-              useful += contribution;
-              braking += Math.max(0, -contribution);
-              // Positive actuator work; no credit for hypothetical regeneration.
-              // A small profile-loss proxy prevents zero-load efficiency wins.
-              work += Math.max(0, reaction.x * kin.wingVelocityX
-                + reaction.y * kin.wingVelocityY + reaction.z * kin.wingVelocityZ)
-                + 0.015 * Math.pow(airSpeed, 3);
-            }
-            candidates.push({ profile, useful, braking, work });
+          // Preserve the 2:1 Lissajous phase relationship at every setting.
+          // Only sweep amplitude is adaptive; timing must not swap the lobes.
+          const profile = { amplitude };
+          let useful = 0;
+          let braking = 0;
+          let work = 0;
+          for (let i = 0; i < samples; i++) {
+            const kin = computeKinematics(i / samples * 2 * Math.PI,
+              pitchAmpDeg, forward, vz, freqHz, spanScale, limitGrams, profile);
+            const { reaction, airSpeed } = evaluateSectionReaction(kin, spanScale);
+            const contribution = reaction.dot(reference);
+            useful += contribution;
+            braking += Math.max(0, -contribution);
+            // Positive actuator work; no credit for hypothetical regeneration.
+            // A small profile-loss proxy prevents zero-load efficiency wins.
+            work += Math.max(0, reaction.x * kin.wingVelocityX
+              + reaction.y * kin.wingVelocityY + reaction.z * kin.wingVelocityZ)
+              + 0.015 * Math.pow(airSpeed, 3);
           }
+          candidates.push({ profile, useful, braking, work });
         }
-        const strongest = Math.max(...candidates.map(candidate => candidate.useful));
-        let bestScore = -Infinity;
-        for (const candidate of candidates) {
-          // Retain useful output: efficiency alone favors an unloaded wing.
-          if (strongest <= 1e-6 || candidate.useful < strongest * 0.85) continue;
-          const score = (candidate.useful - 0.5 * candidate.braking) / Math.max(1e-6, candidate.work);
-          if (score > bestScore) {
-            bestScore = score;
-            selected = candidate.profile;
-          }
+        const baselineIndex = candidates.findIndex(candidate => candidate.profile.amplitude === 1);
+        const baselineOutput = candidates[baselineIndex].useful;
+        const scores = candidates.map(candidate =>
+          (candidate.useful - 0.5 * candidate.braking) / Math.max(1e-6, candidate.work));
+        const baselineScore = scores[baselineIndex];
+        const bestScore = Math.max(...scores);
+        if (baselineOutput > 1e-6 && baselineScore > 0) {
+          // Blend improvements into the baseline instead of switching winners.
+          // A smooth gate rejects weak output and inefficient larger sweeps.
+          let totalWeight = 1;
+          let amplitude = 1;
+          candidates.forEach((candidate, i) => {
+            if (i === baselineIndex) return;
+            const loadWeight = THREE.MathUtils.smoothstep(candidate.useful / baselineOutput, 0.85, 0.95);
+            const improvementWeight = THREE.MathUtils.smoothstep(scores[i] / baselineScore, 1, 1.05);
+            const weight = loadWeight * improvementWeight * Math.exp(8 * (scores[i] / bestScore - 1));
+            totalWeight += weight;
+            amplitude += weight * candidate.profile.amplitude;
+          });
+          selected = { amplitude: amplitude / totalWeight };
         }
       }
       if (sweepProfileCache.size >= 128) sweepProfileCache.clear();
@@ -2671,6 +2728,8 @@ function Widget() {
         flowScroll += dt * (1.4 + visualHz * 1.65);
       }
       const {
+        strokePhase,
+        phaseRate,
         strokeRad,
         sweepRad,
         pitchRad,
@@ -2743,7 +2802,7 @@ function Widget() {
         wingTipVel.subVectors(tipWorldPos, prevTipWorld).divideScalar(dt);
         prevTipWorld.copy(tipWorldPos);
       } else if (!isPlayingRef.current) {
-        wingTipVel.set(0, -Math.cos(simPhase) * 2.2, Math.sin(simPhase) * 1.2);
+        wingTipVel.set(0, -Math.cos(strokePhase) * 2.2 * phaseRate, Math.sin(strokePhase) * 1.2 * phaseRate);
       }
       const vx = forwardVelRef.current;
       const vz = climbVelRef.current;
@@ -2794,7 +2853,7 @@ function Widget() {
           const localWingSpeed = Math.hypot(localWingVy, localWingVz);
           const wakeVy = freeFlowY + inducedDownwashY * wakeScale - localWingVy * 0.28;
           const wakeVz = freeFlowZ + inducedJetZ * wakeScale - localWingVz * 0.22;
-          const wakeVx = isTipVortex ? 0.16 * Math.sin(simPhase + item.phaseSeed) : 0.035 * item.spanT;
+          const wakeVx = isTipVortex ? 0.16 * Math.sin(strokePhase + item.phaseSeed) : 0.035 * item.spanT;
           const traceLengthScale = 0.25;
           const upstreamLead = (0.12 + Math.abs(vx) * 0.035) * traceLengthScale;
           const wakeLength = (0.68 + baseSpeedNorm * 0.42 + item.spanT * 0.24) * traceLengthScale * 4;
@@ -3006,7 +3065,7 @@ function Widget() {
       );
       const aeroAreaFactor = Math.pow(currentSpanScale, 0.86);
       const aeroDynamicForceGrams = instAirspeedSq * effCoeff * aeroAreaFactor * 0.4;
-      const instThrustReactionGrams = vx === 0 && vz === 0 ? 0 : netThrustGrams * (isPowerStroke ? 0.88 + 0.45 * Math.abs(Math.cos(simPhase)) : 0.22);
+      const instThrustReactionGrams = vx === 0 && vz === 0 ? 0 : netThrustGrams * (isPowerStroke ? 0.88 + 0.45 * Math.abs(Math.cos(strokePhase)) : 0.22);
       const wingRootLoadGrams = Math.round(
         Math.hypot(inertialForceGrams, aeroDynamicForceGrams) + instThrustReactionGrams
       );

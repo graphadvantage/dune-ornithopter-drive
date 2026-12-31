@@ -50,8 +50,8 @@ test("forward and reverse mirror the entire force trace, including short wings a
       model.trace(22, -speed, climb, span, frequency, 450);
       contributions.forEach((value, i) => near(value, forward[i], Math.max(1e-6, Math.abs(value) * 1e-6)));
       assert.deepEqual([...colors], forwardColors);
-      near(model.sweep(22, speed, climb, frequency, span, 450).phase,
-        model.sweep(22, -speed, climb, frequency, span, 450).phase);
+      near(model.sweep(22, speed, climb, frequency, span, 450).amplitude,
+        model.sweep(22, -speed, climb, frequency, span, 450).amplitude);
     }
   }
 });
@@ -103,7 +103,7 @@ test("adaptive sweep retains useful output and improves modeled force per work o
     return { useful, work, braking };
   }
   for (const [forward, climb, span] of [[0, 0, 1], [0, 0, 10], [1, 0, 1], [5, 0, 1], [-5, 0, 6], [-2, 0, 7], [0, 4, 1], [0, -4, 6], [-3, 2, 6], [-3, -2, 6]]) {
-    const original = cycle(forward, climb, span, { amplitude: 1, phase: 0 });
+    const original = cycle(forward, climb, span, { amplitude: 1 });
     const adaptive = cycle(forward, climb, span);
     assert.ok(adaptive.useful >= original.useful * 0.85, "Do not gain efficiency by unloading the wing");
     assert.ok(adaptive.useful / adaptive.work >= original.useful / original.work * 0.999,
