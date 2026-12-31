@@ -22,10 +22,11 @@ test('pilot controls are unitless power inputs and their existing value slots sh
   const app=setup();let forward=app.control('Slider','Forward / Reverse');
   assert.equal(forward.min,-1);assert.equal(forward.max,1);forward.onValueChange([.75]);app.render();
   assert.equal(app.control('Slider','Forward / Reverse').value[0],.75);
-  assert.ok(app.nodes().some(n=>n.props?.children==='0.0 m/s (Hover)'));
+  assert.ok(app.nodes().some(n=>n.props?.children==='0.0 m/s'));
   app.setFlight({frequencyHz:12,forwardSpeedMps:17.34,climbSpeedMps:-2.16,peakTipSpeedMps:120});
-  assert.ok(app.nodes().some(n=>n.props?.children==='+17.3 m/s (Fwd)'));
-  assert.ok(app.nodes().some(n=>n.props?.children==='-2.2 m/s (Desc)'));
+  assert.ok(app.nodes().some(n=>n.props?.children==='+17.3 m/s'));
+  assert.ok(app.nodes().some(n=>n.props?.children==='-2.2 m/s'));
+  assert.ok(!app.nodes().some(n=>typeof n.props?.children==='string'&&/\((Fwd|Rev|Hover|Climb|Desc)\)/.test(n.props.children)));
   assert.equal(app.control('Slider','Forward / Reverse').value[0],.75);
   for(const text of ['-50.0 m/s','+50.0 m/s','-10.0 m/s','+10.0 m/s'])assert.ok(!app.nodes().some(n=>n.props?.children===text));
 });
@@ -43,8 +44,26 @@ test('the tip limit replaces thrust limit, carries the tooltip, and kg labels us
   const app=setup(),cap=app.control('Slider','Wing tip speed limit');
   assert.equal(cap.min,0);assert.equal(cap.max,340);assert.equal(cap.value[0],340);
   assert.equal(app.control('Slider','Thrust limit'),undefined);
-  assert.ok(app.nodes().some(n=>n.props?.title==='speeds > 340 m/s are supersonic'));
+  const tooltip=app.nodes().find(n=>n.props?.role==='tooltip');
+  assert.equal(tooltip.props.children,'speeds > 340 m/s are supersonic');
+  const help=app.control('button','Wing tip speed limit information');
+  assert.equal(help['aria-describedby'],tooltip.props.id);
+  let focused=false;help.onClick({currentTarget:{focus(){focused=true;}}});
+  assert.equal(focused,true,'Tapping the help button opens the focus tooltip on touch devices');
   assert.ok(app.nodes().filter(n=>Array.isArray(n.props?.children)).some(n=>n.props.children.includes('0.0 kg')));
+});
+test('jet, JATO and weight readouts show the solved values, and the blade angle reaches the renderer',()=>{
+  const app=setup(),text=name=>{const node=app.nodes().find(n=>n.props?.className?.split(' ').includes(name));return node&&[node.props.children].flat(Infinity)[1].props;};
+  const point={frequencyHz:12,forwardSpeedMps:80,climbSpeedMps:0,peakTipSpeedMps:300,patternScale:1,bladeAngleDeg:27.25,loadFraction:1,jetTiltDeg:52.3,jatoKg:4.2};
+  app.setFlight(point);
+  assert.equal(text('viewport-jet-tilt').children,'+52°');assert.equal(text('viewport-jato').children,'4 kg');
+  assert.equal(text('viewport-weight').children,'100%');assert.ok(!text('viewport-weight').className.includes('is-overspeed'));
+  assert.ok(app.hooks.some(h=>h?.current===27.25),'Renderer reads the solved blade angle');
+  app.setFlight({...point,forwardSpeedMps:-80,jetTiltDeg:-52.3,loadFraction:.42});
+  assert.equal(text('viewport-jet-tilt').children,'-52°');assert.equal(text('viewport-weight').children,'42%');
+  assert.ok(text('viewport-weight').className.includes('is-overspeed'));
+  app.control('Switch','Stow wing').onCheckedChange(true);app.render();
+  for(const name of ['viewport-jet-tilt','viewport-jato','viewport-weight'])assert.equal(text(name),undefined);
 });
 test('stow retains length, provides a separated toggle, and disables flight controls',()=>{
   const app=setup();app.control('Slider','Wing length').onValueChange([7]);app.render();

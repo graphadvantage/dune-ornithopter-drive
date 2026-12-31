@@ -56,14 +56,17 @@ const context = {
 };
 vm.createContext(context);
 export const model = vm.runInContext(`${geometrySource}\n${html.slice(start, end)}\n${pilotSource}\n({
-  kinematics: computeKinematics, sweep: getSweepProfile,
+  kinematics: computeKinematics, required: computeRequiredReaction, jets: computeJetAssist, jato: computeJatoKg, vehicle: vehicleModel,
   reaction: evaluateSectionReaction, trace: rebuildFigure8Trace,
   force: computeThrustLimitEnvelope, wingArea: computeWingAreaSquareMeters,
   forceReferenceArea: forceReferenceWingAreaSquareMeters,
   elasticSystem: createAeroelasticSystem, elasticStepper: createAeroelasticStepper,
   elasticCycle: getAeroelasticCycle, sampleElastic: sampleAeroelasticCycle,
   airflow: updateAirflowMesh, tipAirspeed: computeWingTipAirspeed,
-  pilot: solvePilotControls, pilotCycle: samplePilotCycle
+  pilot: solvePilotControls, pilotCycle: samplePilotCycle, pilotPeak: samplePilotPeak, resize: resizePilotFlight, bladeForce: computeBladeForceGrams, trim: trimPilotGait,
+  resistance: computePilotResistance, topSpeed: getPilotTopSpeed, loadFraction: getPilotLoadFraction,
+  exportCache: exportPilotCache, restoreCache: restorePilotCache,
+  wingMass: computeWingMassProperties, solutionCount: () => pilotSolutionCache.size, pilotMath: createPilotMath
 });`, context);
 export const contributions = context.traceContributions;
 export const colors = color.array;
@@ -79,9 +82,9 @@ export function section(kin, span) {
   return { air, normal, chordFlow, reaction, aoa: Math.atan2(normalFlow, Math.abs(chordFlow)) * 180 / Math.PI };
 }
 
-export function pilotRunner(runtime, publish) {
+export function pilotRunner(runtime, publish, prewarm = false) {
   const factory = vm.runInNewContext(`${geometrySource}\n${html.slice(start, end)}\n${pilotSource}\ncreatePilotSolverRunner;`, { ...context, ...runtime });
-  return factory(publish);
+  return factory(publish, prewarm);
 }
 export const pilotMathRuntime = { ...context.THREE,
   Quaternion: class { setFromEuler(euler) { Object.assign(this, euler); return this; } },

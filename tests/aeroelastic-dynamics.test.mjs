@@ -84,8 +84,8 @@ test("carbon concept stays relatively stiff across frequencies, lengths and flig
 });
 
 test("structural cycle is periodic, smooth, independent of query order and retains recovery loading", () => {
-  const frequency = 30, span = 6, profile = model.sweep(22, 3, 2, frequency, span, 450);
-  const cycle = model.elasticCycle(22, 3, 2, frequency, span, 450, profile);
+  const frequency = 30, span = 6;
+  const cycle = model.elasticCycle(22, 3, 2, frequency, span, 1);
   const sample = phase => model.sampleElastic(cycle, phase, frequency, span);
   for (const phase of [0, 0.4, 1.5, 4, 6]) {
     const original = sample(phase);
