@@ -11,7 +11,7 @@ OrbitControls: drag to rotate, Shift + drag or right-drag to pan, wheel to zoom;
 - Hollow flared socket, mouth lip, rear flange and rounded axial recesses.
 - Upper/lower clevis cheeks with real lightening openings; central hinge pin, thrust washers, and moving tongue. Separate hollow, rounded upper and lower shroud covers conceal the cheeks and pin caps, leaving the middle side gap open for articulation, as in `wing-root-closeup.png`.
 - Narrow, bevelled root arm with layered caps, recessed side reinforcement and 72 transverse ribs.
-- Straight main leading edge, long root-to-blade flare, slightly cambered thin carbon shell and transverse panel seams.
+- Straight main leading edge, long root-to-blade flare, slightly cambered carbon shell and transverse panel seams.
 - Constant 0.40m main chord; outer 15% transitions to a 0.20m tip chord.
 - Carbon-fiber blade length **8.94m**, from 1.06m outboard of the root pivot to the 10.00m tip, including its overlap with the metal root arm. The inspector measures this from the actual blade mesh bounds.
 - Separate outer trailing-edge rail, a genuine through-slot over the outer span, and a closed tip bridge. The opening is geometry, not a painted stripe.
@@ -20,7 +20,24 @@ The fixed 10m length and 0.40/0.20m chords follow the project brief. Other dimen
 
 The lifting wing's planform area is **3.16275m²** per wing: **3.31575m²** inside the blade's outer outline, less **0.15300m²** of open trailing-edge slot. The narrow outer rail is included; mechanical root hardware is excluded. The UI computes this from the actual blade and rail triangle projections and shows **3.163m²**. This is planform area, not the sum of the upper and lower skin areas. The wing starts at 1.06m from the hinge, following the reference's long mechanical root arm. Free-standing spline trim along the trailing edge and tip was removed; the actual solid rail and tip bridge define those edges.
 
-Material labels follow the requested construction: **wing mount, wing root and joint — aluminum or titanium; wing — carbon fiber**. The inspector lists all four components, and viewport annotations identify the materials on the corresponding parts. This visual material schedule is independent of structural sizing calculations.
+Material labels follow the requested construction: **wing mount, wing root and joint — aluminum or titanium; wing — carbon fiber**. The inspector lists all four components, and viewport annotations identify the materials on the corresponding parts. This visual material schedule is independent of the structural sizing below.
+
+## Blade structure and simulator properties
+
+`structure.js` holds the blade's thickness, airfoil, layup and materials. It has no dependencies, so the simulator can import `wingProperties()` and `sectionAt(x)` alongside the mesh. Span, chord, area and slot are unchanged.
+
+- **Thickness:** 92mm inside the arm, 112mm where the blade leaves it, 122mm at 2.6m, 92mm at 5m and 18mm at the tip. It was 26–32mm.
+- **Airfoil:** elliptic nose, flat top from 20% to 52% chord, thin tail. The flat top keeps the spar caps at full depth.
+- **Internal spar:** two lengthwise carbon caps, 40mm thick at the root and tapering out by the tip, joined by two shear webs. Skins are ±45° carbon over a honeycomb core. X-ray view shows the spar.
+
+| Property | Value |
+| --- | --- |
+| Blade mass | 87kg |
+| Root arm mass (hollow titanium, 25mm walls assumed) | 70kg |
+| Inertia about the fold pin, both parts | 1,792kg·m² |
+| First flatwise bending mode | 5.6Hz |
+
+Peak air load, 2,420kg per wing from the simulator's full climb, uses at most 93% of the caps' assumed 450MPa repeated-bending limit from 1.7m outward. Within the arm the two parts share the load. **Flapping inertia is not covered:** at the simulator's current stroke it exceeds that limit by roughly 20–35 times, and the current stroke would need to slow to about 2Hz. Clevis, pin, bearing and actuator strength, skin buckling, bonded joints and aerodynamic drag of the thicker section are not analysed.
 
 ## Image review
 
@@ -52,9 +69,10 @@ The shortened names above follow the common `ornithopter-futuristic-helicopter-w
 ## Files and verification
 
 - `model.js`: isolated, metre-scaled geometry and root pivot hierarchy.
+- `structure.js`: blade sections, materials, load check and simulator properties.
 - `viewer.js`: scene, lighting, OrbitControls, camera presets, folding control and reference viewer.
 - `index.html`, `styles.css`: standalone responsive interface.
 - `vendor/`: local Three.js r161 and the same MIT-licensed OrbitControls used by the main app, copied without modifying the originals.
 - `check.mjs`: geometry checks using actual Three.js, without a browser.
 
-Run `node wing-root/check.mjs` to check finite geometry, exact span/chord dimensions, the open tip slot and solid rail, 19 folding positions, wing-to-socket clearance, and restoration of original materials.
+Run `node wing-root/check.mjs` to check finite geometry, exact span/chord dimensions, the open tip slot and solid rail, 19 folding positions, wing-to-socket clearance, spar and arm fit, peak air-load margin, and restoration of original materials.

@@ -5,6 +5,7 @@ import * as THREE from './vendor/three.module.js';
 globalThis.document = { createElement: () => ({ width: 128, height: 128,
   getContext: () => ({ fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} }) }) };
 const { createWingAssembly, bladeStation } = await import('./model.js');
+const { airLoadMoment, bladeThickness, sectionAt, wingProperties } = await import('./structure.js');
 const model = createWingAssembly();
 let meshes = 0, vertices = 0;
 model.group.traverse(object => {
@@ -26,6 +27,22 @@ const expectedSlot=(9.965-6.14)*(.052-.012);
 assert.ok(Math.abs(model.area.outerPlanformM2-expectedOuter)<1e-9);
 assert.ok(Math.abs(model.area.slotM2-expectedSlot)<1e-6);
 assert.ok(Math.abs(model.area.planformM2-(expectedOuter-expectedSlot))<1e-6);
+
+// The spar must stay inside the shell, and the blade root inside the arm depth.
+const arm = new THREE.Box3().setFromObject(model.group.getObjectByName('Ribbed tapered root arm'));
+const shell = blade.geometry.getAttribute('position');
+for (let i = 0; i < shell.count; i++) if (shell.getX(i) < 1.7)
+  assert.ok(shell.getY(i) > arm.min.y && shell.getY(i) < arm.max.y, 'Blade root must fit inside the arm');
+const caps = ['Upper', 'Lower'].map(name => new THREE.Box3().setFromObject(model.group.getObjectByName(`${name} spar cap`)));
+assert.ok(caps[0].max.y < blade.geometry.boundingBox.max.y && caps[1].min.y > blade.geometry.boundingBox.min.y);
+// Outside the arm the caps carry the peak air load below their fatigue limit.
+for (let x = 1.71; x < 9.5; x += .1) {
+  const use = airLoadMoment(x) / sectionAt(x).flatwiseLimit;
+  assert.ok(use < 1, `Blade overloaded by air load at ${x.toFixed(2)}m: ${use.toFixed(2)}`);
+}
+const properties = wingProperties();
+assert.ok(Object.values(properties).every(value => Number.isFinite(value) && value > 0));
+assert.ok(bladeThickness(2.5) < .125);
 
 model.group.updateMatrixWorld(true);
 // The rounded fairings conceal the pin from above and below, while the middle
@@ -89,3 +106,4 @@ model.setPose(0, 0);
 for (const mode of ['clay', 'xray', 'material']) model.setMaterial(mode);
 assert.ok(model.parts.every(part => part.material === part.userData.originalMaterial));
 console.log(`Wing CAD geometry checks passed: ${meshes} meshes, ${vertices.toLocaleString()} vertices; ${model.area.planformM2.toFixed(5)}m² planform, 10m span, 0.40/0.20m chord, real tip opening, upper/lower shrouds, 19 fold positions, socket/shroud clearance and material restoration.`);
+console.log(`Structure: ${properties.bladeMassKg.toFixed(1)}kg blade + ${properties.armMassKg.toFixed(1)}kg arm, ${properties.inertiaKgM2.toFixed(0)}kg·m² about the pin, first bending ${properties.firstBendingHz.toFixed(1)}Hz.`);

@@ -1,18 +1,12 @@
 import * as THREE from './vendor/three.module.js';
+import { airfoil, bladeOffset, bladeStation, bladeThickness, layup } from './structure.js';
+export { bladeStation };
 
 // Metres, Y up, X spanwise, +Z aft. This file has no simulation dependencies.
 export const dimensions = Object.freeze({ span: 10, chord: 0.4, tipChord: 0.2,
   featherAxisX: 0.32, socketDiameter: 0.8, pinDiameter: 0.064,
   slotStart: 6.14, slotEnd: 9.965, rootArmEnd: 1.65 });
 
-export function bladeStation(x) {
-  const taper = THREE.MathUtils.clamp((x - 8.5) / 1.5, 0, 1);
-  const leading = -0.105 + taper * 0.045;
-  const fullTrailing = x < 1.1 ? 0.07 : x < 2.0 ? 0.07 + (x - 1.1) / 0.9 * 0.225
-    : 0.295 - taper * 0.155;
-  const slotted = x >= dimensions.slotStart && x < dimensions.slotEnd;
-  return { leading, trailing: fullTrailing - (slotted ? 0.052 : 0), fullTrailing };
-}
 
 function carbonTexture() {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 128;
@@ -31,7 +25,9 @@ function carbonTexture() {
   return texture;
 }
 
-function loft(stations, bounds, thickness, chordSteps = 32) {
+// Default section for small solids; the blade passes its own airfoil and offset.
+const slimSection = u => 5 * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u*u + 0.2843 * u*u*u - 0.1036 * u*u*u*u);
+function loft(stations, bounds, thickness, chordSteps = 32, section = slimSection, offset = () => 0) {
   const positions = [], uvs = [], indices = [], ring = chordSteps * 2;
   stations.forEach((x, i) => {
     const [leading, trailing] = bounds(x), chord = trailing - leading;
@@ -40,9 +36,9 @@ function loft(stations, bounds, thickness, chordSteps = 32) {
       const t = j < chordSteps ? j / (chordSteps - 1) : 1 - (j - chordSteps) / (chordSteps - 1);
       const u = (1 - Math.cos(Math.PI * t)) / 2;
       // Closed trailing edge; modest carbon shell camber and a sharp perimeter.
-      const profile = 5 * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u*u + 0.2843 * u*u*u - 0.1036 * u*u*u*u);
+      const profile = section(u);
       const half = Math.max(0.0007, thickness(x) * profile);
-      positions.push(x, 0.008 * chord * Math.sin(Math.PI * u) + side * half, leading + u * chord);
+      positions.push(x, offset(x) + 0.008 * chord * Math.sin(Math.PI * u) + side * half, leading + u * chord);
       uvs.push(x * 2.8, u * chord * 2.8);
       if (i < stations.length - 1) {
         const a = i * ring + j, b = i * ring + (j + 1) % ring;
@@ -73,6 +69,25 @@ function projectedShellArea(geometry) {
     twiceProjectedArea+=Math.abs(abX*acZ-abZ*acX);
   }
   return twiceProjectedArea/4;
+}
+
+// Internal spar member between two chord fractions; depths are read inward from
+// the skin, so caps and webs follow the blade surface.
+function sparMember(stations, from, to, outer, inner, steps = 10) {
+  const positions = [], indices = [], ring = 2 * (steps + 1);
+  stations.forEach((x, i) => {
+    const s = bladeStation(x), chord = s.trailing - s.leading;
+    for (let j = 0; j < ring; j++) {
+      const top = j <= steps, t = top ? j / steps : (ring - 1 - j) / steps, u = from(chord) + (to(chord) - from(chord)) * t;
+      positions.push(x, bladeOffset(x) + 0.008 * chord * Math.sin(Math.PI * u) + (top ? outer : inner)(x, u), s.leading + u * chord);
+      if (i < stations.length - 1) { const a = i * ring + j, b = i * ring + (j + 1) % ring; indices.push(a, b, a + ring, b, b + ring, a + ring); }
+    }
+  });
+  const end = (stations.length - 1) * ring;
+  for (let j = 1; j < ring - 1; j++) indices.push(0, j + 1, j, end, end + j, end + j + 1);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices); geometry.computeVertexNormals(); return geometry;
 }
 
 function plateGeometry(points, depth, top, bevel = 0.006, holes = []) {
@@ -240,7 +255,15 @@ export function createWingAssembly() {
   const stations=[1.06,1.1,1.3,1.65,2,3.2,4.6,6.1398,6.14,6.1402,7.4,8.5,9.5,9.9648,9.965,9.9652,9.99,10];
   for(let i=0;i<=120;i++){const x=1.06+i*(8.94/120);if(!stations.some(s=>Math.abs(x-s)<.0003))stations.push(x);}stations.sort((a,b)=>a-b);
   const blade=mesh(wing,'Carbon blade shell with open outer trailing edge',loft(stations,
-    x=>{const s=bladeStation(x);return[s.leading,s.trailing];},x=>.08*(bladeStation(x).fullTrailing-bladeStation(x).leading)),material.carbon);
+    x=>{const s=bladeStation(x);return[s.leading,s.trailing];},bladeThickness,32,airfoil,bladeOffset),material.carbon);
+  // Hidden load path: two tapered carbon caps joined by two shear webs.
+  const spar=new THREE.Group();spar.name='Internal carbon spar';wing.add(spar);
+  const under=(x,u)=>Math.max(.0004,bladeThickness(x)*airfoil(u)-layup.skin(x)),deep=(x,u)=>Math.max(.0002,under(x,u)-layup.cap(x));
+  const sparStations=stations.filter(x=>x<=9.6),fraction=value=>()=>value;
+  for(const side of [1,-1])mesh(spar,`${side>0?'Upper':'Lower'} spar cap`,sparMember(sparStations,fraction(layup.capFrom),fraction(layup.capTo),
+    (x,u)=>side*(side>0?under:deep)(x,u),(x,u)=>side*(side>0?deep:under)(x,u)),material.edge);
+  for(const [name,at] of [['Front',layup.capFrom],['Rear',layup.capTo]])mesh(spar,`${name} shear web`,sparMember(sparStations,
+    chord=>at-layup.webThickness/2/chord,chord=>at+layup.webThickness/2/chord,x=>deep(x,at),x=>-deep(x,at),1),material.lower);
   const outline = new THREE.LineSegments(new THREE.EdgesGeometry(blade.geometry,28),new THREE.LineBasicMaterial({color:0x162227,transparent:true,opacity:.6}));
   outline.name='Blade silhouette edges';wing.add(outline);
   // The fine outer rail is a separate solid, leaving a real opening to the background.
@@ -258,14 +281,14 @@ export function createWingAssembly() {
   // Subtle inset panel seams, not painted arbitrary stripes.
   for(const x of [2.04,3.23,4.63,6.03,7.43,8.5]){
     const s=bladeStation(x),chord=s.trailing-s.leading;
-    const points=[];for(let j=1;j<32;j++){const t=j/32,p=5*(.2969*Math.sqrt(t)-.126*t-.3516*t*t+.2843*t*t*t-.1036*t*t*t*t);
-      points.push([x,.08*(s.fullTrailing-s.leading)*p+.008*chord*Math.sin(Math.PI*t)+.0009,s.leading+chord*t]);}
+    const points=[];for(let j=1;j<32;j++){const t=j/32,p=airfoil(t);
+      points.push([x,bladeOffset(x)+bladeThickness(x)*p+.008*chord*Math.sin(Math.PI*t)+.0009,s.leading+chord*t]);}
     line(wing,'Transverse panel joint',points,0x192326,.00125);
   }
   for(const x of [2.04,3.23,4.63,6.03,7.43,8.5]){
     const s=bladeStation(x); for(const z of [s.leading+.024,s.trailing-.02]) {
-      const t=(z-s.leading)/(s.trailing-s.leading),p=5*(.2969*Math.sqrt(t)-.126*t-.3516*t*t+.2843*t*t*t-.1036*t*t*t*t);
-      cylinder(wing,'Flush panel rivet',.0026,.001,[x,.08*(s.fullTrailing-s.leading)*p+.001,z],'y',material.arm,10);
+      const t=(z-s.leading)/(s.trailing-s.leading),p=airfoil(t);
+      cylinder(wing,'Flush panel rivet',.0026,.001,[x,bladeOffset(x)+bladeThickness(x)*p+.001,z],'y',material.arm,10);
     }
   }
 
