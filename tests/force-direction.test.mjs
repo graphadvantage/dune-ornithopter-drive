@@ -14,8 +14,8 @@ const computeForce = vm.runInNewContext(
 );
 
 test("reaction opposes velocity in every flight quadrant, including when limited", () => {
-  for (const forward of [-5, -0.3, 0, 0.3, 5]) {
-    for (const climb of [-4, -0.3, 0, 0.3, 4]) {
+  for (const forward of [-50, -5, -0.3, 0, 0.3, 5, 50]) {
+    for (const climb of [-10, -4, -0.3, 0, 0.3, 4, 10]) {
       for (const frequency of [2, 8, 30]) {
         for (const span of [1, 10]) {
           for (const limit of [0, 10, 450, 1600]) {

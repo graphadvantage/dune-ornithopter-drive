@@ -111,3 +111,29 @@ test("adaptive sweep retains useful output and improves modeled force per work o
     assert.ok(adaptive.braking <= adaptive.useful * 0.12, "Avoid spending the cycle braking");
   }
 });
+
+
+test("expanded velocity envelope stays finite, spar-leading and useful across frequency and span", () => {
+  for (const forward of [-50, -25, -5, 0, 5, 25, 50]) for (const climb of [-10, -4, 0, 4, 10]) {
+    const reference = forward || climb
+      ? [0, -climb, forward].map(value => value / Math.hypot(forward, climb)) : [0, -1, 0];
+    for (const frequency of [2, 8, 30]) for (const span of [1, 6, 10]) for (const limit of [0, 450, 1600]) {
+      let netUseful = 0;
+      const force = model.force(forward, climb, frequency, span, limit);
+      assert.ok(force.effectiveThrustGrams <= limit + 1e-9);
+      for (const phase of phases) {
+        const kin = model.kinematics(phase, 22, forward, climb, frequency, span, limit);
+        const flow = section(kin, span);
+        for (const value of [kin.strokeRad, kin.sweepRad, kin.pitchRad, kin.tipBendY, kin.tipSweepZ, kin.tipTwistRad, flow.aoa]) {
+          assert.ok(Number.isFinite(value));
+        }
+        assert.ok(flow.chordFlow >= -1e-7);
+        if (kin.powerBlend === 0) near(flow.aoa, 0, 1e-6);
+        assert.ok(Math.abs(kin.tipBendY) / (3.25 * span) < 0.03);
+        assert.ok(Math.abs(kin.tipTwistRad) < 4 * Math.PI / 180);
+        netUseful += dot(flow.reaction, reference);
+      }
+      if (limit > 0) assert.ok(netUseful > 0, "Expanded flight settings must retain a useful full-cycle reaction");
+    }
+  }
+});

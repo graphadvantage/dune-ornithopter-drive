@@ -35,8 +35,8 @@ On desktop, controls appear in a right sidebar. On smaller portrait screens, the
 
 | Control | Range or options | Default | Behavior |
 | --- | --- | --- | --- |
-| Forward / Reverse | −5 to +5 m/s | 0 m/s | Negative values select reverse; positive values select forward. Changes the stroke plane, sweep, feathering, and directional force. |
-| Climb / Descend | −4 to +4 m/s | 0 m/s | Negative values select descent; positive values select climb. Descent reverses the power-stroke phase and feathering direction. |
+| Forward / Reverse | −50 to +50 m/s | 0 m/s | Negative values select reverse; positive values select forward. Changes the stroke plane, sweep, feathering, and directional force. |
+| Climb / Descend | −10 to +10 m/s | 0 m/s | Negative values select descent; positive values select climb. Descent reverses the power-stroke phase and feathering direction. |
 | Flap frequency | 2–30 Hz | 8 Hz | Changes the modeled frequency used in kinematics and load estimates. Playback is slowed for inspection. |
 | Wing length | 1–10× | 1× | Extends the span while preserving chord width. Longer wings reduce the angular stroke amplitude around hover and change the modeled deflections and loads. |
 | Thrust limit | 0–1600 g | 450 g | Caps the estimated incremental directional force and reduces stroke amplitude when that estimate exceeds the limit. Zero suppresses the driven stroke. |
@@ -113,7 +113,18 @@ The design aims to produce flap, sweep, and feathering motion at a spherical win
 - **Consistent sweep geometry** keeps the same 2:1 Lissajous phase relationship across frequencies and wing lengths. Sweep size blends smoothly between three amplitude samples, favoring improved useful reaction per estimated actuator work while rejecting weak output. It does not select competing left/right timing patterns. Results are cached, and reverse uses the mirrored forward solution. Work includes a small profile-loss estimate and gives no credit for regenerative recovery; this tuning remains heuristic.
 - **Power/recovery timing** changes traversal speed along that same spatial curve: the powered half takes about 57% of a cycle and unloaded recovery about 43%. The full-cycle frequency stays at the selected setting. The phase mapping is smooth, and velocity estimates include its changing rate. Descent reverses which half receives the longer power dwell.
 - **Spring-backed voice-coil carriages** illustrate normal-force control and roller lift-off. The hardware concept uses spring preload for baseline grip and added coil force for higher loads.
-- **A semi-rigid wing** bends, sweeps, and twists along its span using prescribed aeroelastic shapes. Length, frequency, and flight settings affect these deflections.
+- **A relatively stiff carbon-fiber concept wing** has a coupled bending/twist response and a smaller in-plane bending mode. Deflections come from a mass–stiffness–damping model driven by nominal aerodynamic pressure, spar acceleration, and feathering acceleration. Bending induces passive twist; inertia and prior loading still matter during feathered recovery. The underlying Lissajous spar motion stays prescribed.
+
+The structural model solves `M q̈ + C q̇ + K q = load`, with symmetric bending/twist coupling and positive stiffness and damping. It uses an implicit Newmark integrator and retains displacement, velocity, and acceleration through ten preceding cycles before caching the settled response. Smooth periodic interpolation supplies the same deformation to the rendered wing, feathering calculation, airflow geometry, trace, and framing queries. Playback speed, pause, and query order do not advance a separate structural state.
+
+The intended behavior is modest composite flex, not fabric-like flapping. Regression checks across sampled 2–30 Hz, 1–10× span, flight directions, and force limits verify bending below 3% of span, in-plane flex below 1%, and elastic twist below 4°. These are observed bounds in the test grid, not hard clamps or structural strength limits. Root feathering can rotate much farther than the small elastic twist.
+
+Mass, stiffness, damping, span scaling, and load gains are relative concept parameters, not measured carbon-fiber laminate properties. Loads are linearized about the nominal rigid motion; the model does not solve a fully coupled fluid–structure field. Changing settings selects a newly settled periodic cycle, so startup and between-setting structural transients are not simulated. The nominal sweep-size search uses the rigid reference to remain responsive.
+
+The research informs behavior rather than supplying a direct calibration:
+
+- [Tobalske et al., *Three-dimensional kinematics of hummingbird flight* (2007)](https://pubmed.ncbi.nlm.nih.gov/17575042/) motivates smooth changes in kinematics, local-relative-flow AoA, and distinguishing aerodynamic support from stroke direction. Our feathered recovery and 57/43 timing remain design assumptions, rather than measured hummingbird behavior.
+- [Sivasankaran et al., *An experimental study of elastic properties of dragonfly-like flapping wings* (2017)](https://doi.org/10.1016/j.cja.2017.02.011) motivates directional stiffness, coupled bending/twist, and structural response around reversal. Its insect/plastic-wing measurements are not substituted for carbon-fiber material properties.
 
 Sphere orientation is prescribed by the kinematics; roller spin and engagement are derived from the sphere's surface motion. The app does not solve motor torque, frictional contact, or slip dynamics. Dynamic clamping and Hall-sensor feedback remain hardware/control design goals, rather than implemented closed-loop systems.
 
@@ -129,6 +140,7 @@ dune-ornithopter-drive/
 ├── README.md                       # Current usage and model documentation
 ├── context.md                      # Earlier design-session transcript
 └── tests/
+    ├── aeroelastic-dynamics.test.mjs # Coupling, stiffness, damping, history, bounds
     ├── force-direction.test.mjs     # Direction, hover, limiting, and magnitude checks
     ├── stroke-aerodynamics.test.mjs # Feathering, mirrored forces, sweep efficiency
     ├── stroke-timing.test.mjs       # Lissajous shape, power dwell, smooth settings
@@ -143,4 +155,4 @@ With Node.js installed, run the model regression checks from the repository dire
 node --test tests/*.test.mjs
 ```
 
-These checks exercise force direction and limits, 63,000 stroke samples across flight settings, spar-leading recovery, forward/reverse symmetry, trace colors, sweep efficiency against the original sweep, consistent Lissajous geometry across 2–30 Hz and 1–10× span, faster recovery, and continuity between adjacent control settings. They run without a browser or CDN dependency. They do not validate the aerodynamic or structural model.
+These checks exercise force direction and limits, 63,000 stroke samples across flight settings, spar-leading recovery, forward/reverse symmetry, trace colors, sweep efficiency against the original sweep, consistent Lissajous geometry across 2–30 Hz and 1–10× span, faster recovery, continuity between adjacent control settings, coupled static equilibrium, energy conservation/dissipation, structural load history, and stiff-wing deformation bounds, and the expanded ±50 m/s forward/reverse and ±10 m/s climb/descend envelope. They run without a browser or CDN dependency. They do not validate the aerodynamic or structural model.

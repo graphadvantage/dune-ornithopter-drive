@@ -52,7 +52,9 @@ vm.createContext(context);
 export const model = vm.runInContext(`${html.slice(start, end)}\n({
   kinematics: computeKinematics, sweep: getSweepProfile,
   reaction: evaluateSectionReaction, trace: rebuildFigure8Trace,
-  force: computeThrustLimitEnvelope
+  force: computeThrustLimitEnvelope,
+  elasticSystem: createAeroelasticSystem, elasticStepper: createAeroelasticStepper,
+  elasticCycle: getAeroelasticCycle, sampleElastic: sampleAeroelasticCycle
 });`, context);
 export const contributions = context.traceContributions;
 export const colors = color.array;
