@@ -1,31 +1,44 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light"><title>Eight / Wing — airframe study</title><link rel="stylesheet" href="../wing-root/styles.css"><link rel="stylesheet" href="./styles.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light"><title>Eight / Wing — airframe study</title><link rel="stylesheet" href="../wing-root/styles.css"><link rel="stylesheet" href="./styles.css?v=user-stow-preset-26"></head>
 <body><main id="workspace">
   <div id="scene"><canvas id="viewport" aria-label="Interactive eight-wing ornithopter CAD model"></canvas>
     <header class="masthead"><div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></div><div><p class="eyebrow">ORNITHOPTER / DESIGN STUDIES</p><h1>Eight <span>/</span> Wing</h1></div><span class="study-badge">EW–01</span></header>
-    <nav class="viewbar" aria-label="Camera views"><button data-view="assembly" class="selected">Assembly</button><button data-view="top">Top</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="root">Roots</button><button id="fit" title="Fit model" aria-label="Fit model">↗</button></nav>
+    <nav class="viewbar" aria-label="Camera views"><button data-view="assembly" class="selected">Assembly</button><button data-view="top">Top</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="root">Roots</button><button data-view="compare">Compare</button><button data-view="wr02">WR-02</button><button id="fit" title="Fit model" aria-label="Fit model">↗</button></nav>
     <div id="view-caption"><span class="status-dot"></span><span id="view-name">EIGHT WINGS / GROUND REST</span><span class="caption-divider"></span><span>METRES · 1:1 MODEL</span></div>
-    <div class="viewport-footer"><span>10 m WINGS</span><span class="navigation-hint">Drag to orbit <b>·</b> Shift / right-drag to pan <b>·</b> Scroll to zoom</span><button id="fullscreen" class="icon-button" aria-label="Enter fullscreen"><svg viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button></div>
-    <div id="loading" role="status"><span class="loading-mark"></span>Loading airframe & eight wings…</div>
+    <div class="viewport-footer"><span id="wing-size-footer">GRID 1 m</span><span class="navigation-hint">Drag to orbit <b>·</b> Shift / right-drag to pan <b>·</b> Scroll to zoom</span><button id="fullscreen" class="icon-button" aria-label="Enter fullscreen"><svg viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button></div>
+    <div id="loading" role="status"><span class="loading-mark"></span>Loading airframes & wings…</div>
   </div>
   <aside class="inspector" aria-label="Eight-wing study controls">
     <div class="inspector-heading"><span class="eyebrow">ASSEMBLY 02</span><span class="live-badge">AIRFRAME STUDY</span></div>
-    <h2>One airframe.<br>Eight articulated wings.</h2><p class="intro">The supplied airframe with eight complete WR-01 carbon wings and folding metal roots.</p>
-    <dl class="dimensions"><div><dt>Each wing</dt><dd>10.00 <small>m</small></dd></div><div><dt>Wings</dt><dd>8</dd></div><div><dt>Airframe</dt><dd><span id="body-length">—</span> <small>m</small></dd></div></dl>
-    <dl class="area-summary"><dt>Carbon-fiber length / wing</dt><dd>8.94 <small>m</small></dd></dl>
+    <h2>Two airframes.<br>Eight wings each.</h2><p class="intro">The original WR-01 aircraft and a grounded WR-02 copy south of the wing comparison. Dimensions below describe WR-01.</p>
+    <dl class="dimensions"><div><dt>Each wing</dt><dd><span id="wing-span">—</span> <small>m</small></dd></div><div><dt>Wings</dt><dd>8</dd></div><div><dt>Airframe</dt><dd><span id="body-length">—</span> <small>m</small></dd></div></dl>
+    <dl class="area-summary"><dt>Carbon-fiber length / wing</dt><dd><span id="carbon-length">—</span> <small>m</small></dd></dl>
     <dl class="area-summary"><dt>Total wing area</dt><dd><span id="wing-area">—</span> <small>m²</small></dd></dl>
     <section class="articulation"><div class="section-title"><h3>Wing articulation</h3><span id="pose-state">DEPLOYED</span></div>
       <label class="slider-label" for="fold"><span>Stow / unstow</span><output id="fold-value" for="fold">Joint 0° · Ball 0°</output></label>
       <input id="fold" type="range" min="0" max="100" step=".1" value="0"><div class="range-endpoints"><span>Deployed</span><span>Stowed</span></div>
       <button id="fold-action" class="primary-button"><span>Stow wings</span><span class="button-meta">3 SEC</span></button>
-      <p class="control-note">The joint folds aft, then the ball rolls the trailing edge up. All eight wings follow the approved root articulation. The camera stays where you leave it.</p>
+      <p class="control-note">Aft joints fold 90°, then the aft balls pivot. Forward joints then fold 90°, followed by the forward balls. Unstow reverses this order. The camera stays where you leave it.</p>
+    </section>
+    <section id="pair-overrides"><div class="section-title"><h3>Pair rotation overrides</h3><label class="compare-toggle"><input id="overrides-enabled" type="checkbox">Manual</label></div>
+      <p class="control-note">Cup-local angles in degrees. X rolls about the socket axis; Y sweeps forward/aft; Z raises/lowers. Left/right wings stay mirrored. Manual angles stay fixed while the stow slider controls the folding joints. The animation button uses the saved automatic preset. Travel is extended 15° beyond the cup-rim envelope; Y/Z ranges remain coupled.</p>
+      <div id="override-sliders"></div>
+      <button id="overrides-reset" class="primary-button">Use automatic motion <span>↺</span></button>
+      <p id="override-save-status" class="control-note" role="status">Settings are saved in this browser.</p>
+      <label class="snapshot-label" for="override-values">Current settings</label><textarea id="override-values" readonly rows="11" aria-label="Current wing pair override settings" spellcheck="false"></textarea>
+      <button id="overrides-copy" class="primary-button">Copy settings <span>⧉</span></button>
     </section>
     <section><div class="section-title"><h3>Airframe configuration</h3><span>GROUND REST</span></div>
       <dl class="spec-list"><div><dt>Landing gear / tail ramp</dt><dd>Original ground pose</dd></div><div><dt>Original wing assemblies</dt><dd>Removed × 8</dd></div><div><dt>Mounts</dt><dd>Two levels / four per side</dd></div><div><dt>Surface</dt><dd>Original PBR textures</dd></div></dl>
       <div class="check-row"><label><input id="grid" type="checkbox" checked>Grid</label><label><input id="clay" type="checkbox">Clay</label></div>
-      <p class="control-note">The airframe is uniformly scaled to 1.815× the original preview size. Root and cup curvature share a fitted center, with the measured socket cant preserved. Wing dimensions and aspect ratio are unchanged.</p>
+      <p class="control-note">The scene is calibrated to a 75 ft (22.86 m) airframe. Each grid square is 1 m. The shared calibration preserves proportions, concentric root seating and socket cant.</p>
     </section>
-    <section><div class="section-title"><h3>Geometry check</h3></div><p id="clearance" class="control-note">Checking saved clearance report…</p><p class="control-note">Clearance is checked for synchronized stow / unstow. Each blade keeps its own folding path.</p></section>
+    <section><div class="section-title"><h3>Wing comparison</h3><label class="compare-toggle"><input id="comparison" type="checkbox" checked>Show</label></div>
+      <dl class="spec-list"><div><dt>Authored carbon length</dt><dd><span id="authored-carbon">—</span> m</dd></div><div><dt>Authored socket to tip / width</dt><dd><span id="authored-span">—</span> / <span id="authored-width">—</span> m</dd></div><div><dt>WR-01 carbon length</dt><dd><span id="approved-carbon">—</span> m</dd></div><div><dt>WR-02 carbon length</dt><dd><span id="wr02-carbon">—</span> m</dd></div><div><dt>WR-02 socket to tip / width</dt><dd><span id="wr02-span">—</span> / <span id="wr02-width">—</span> m</dd></div></dl>
+      <button id="compare-action" class="primary-button">Compare wings <span>↗</span></button>
+      <p class="control-note">WR-02 retains the scaled WR-01 camber and uses authored surface textures with a clean blade-to-mount transition. Ball and cowl dimensions are unchanged. Both vectoring vents and piping retain their original colors.</p>
+    </section>
+    <section><div class="section-title"><h3>Stow clearance</h3></div><p id="clearance" class="control-note">Checking saved clearance report…</p><p class="control-note">Both wing sets use the same reversible, staggered path. Each left/right pair stays synchronized.</p></section>
     <p class="scale-note"><a href="../wing-root/">Inspect the original wing / root ↗</a></p>
   </aside>
-</main><script type="module" src="./viewer.js?v=socket-concentric-1"></script></body></html>
+</main><script type="module" src="./viewer.js?v=user-stow-preset-26"></script></body></html>

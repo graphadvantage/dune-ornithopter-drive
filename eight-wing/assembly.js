@@ -1,6 +1,8 @@
 import * as THREE from '../wing-root/vendor/three.module.js';
 import { createWingAssembly } from '../wing-root/model.js';
-import { rootMount, stowPose } from '../wing-root/structure.js';
+import { rootMount } from '../wing-root/structure.js';
+import { wingStowPose } from './stow-path.js';
+import { pairKey } from './pair-overrides.js';
 
 // Airframe coordinates: metres, Y up, nose -Z. Keep the approved WR-01 geometry.
 export function mountLayout(metadata) {
@@ -38,6 +40,10 @@ export function compileWing() {
     } else matrices.push(relative);
     for(const matrix of matrices) {
       const geometry=object.geometry.clone().applyMatrix4(matrix);
+      // Provenance lets independent CAD prototypes replace an exterior part
+      // without guessing from spatial bounds or removing internal hardware.
+      const ancestors=[];for(let p=object;p;p=p.parent)ancestors.push(p.name);
+      geometry.userData={...geometry.userData,part:{name:object.name,ancestors}};
       buckets.get(key).geometries.push(geometry);
       // Keep each part's own oriented bounds, rather than one enormous wing box.
       object.geometry.computeBoundingBox();
@@ -46,9 +52,10 @@ export function compileWing() {
     }
   });
   const batches=[...buckets.values()].map(bucket=>{
-    const positions=[],normals=[],uv=[],indices=[];
+    const positions=[],normals=[],uv=[],indices=[],parts=[];
     for(const g of bucket.geometries) {
       const p=g.attributes.position,n=g.attributes.normal,t=g.attributes.uv,offset=positions.length/3;
+      parts.push({...g.userData.part,vertexStart:offset,vertexCount:p.count,indexStart:indices.length,indexCount:g.index?g.index.count:p.count});
       positions.push(...p.array);normals.push(...n.array);
       if(t) uv.push(...t.array);else for(let i=0;i<p.count;i++)uv.push(0,0);
       if(g.index)for(const i of g.index.array)indices.push(i+offset);
@@ -60,7 +67,7 @@ export function compileWing() {
     geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
     geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geometry.setIndex(indices);
     geometry.computeBoundingBox();geometry.computeBoundingSphere();
-    return {moving:bucket.moving,material:bucket.material,geometry};
+    return {moving:bucket.moving,material:bucket.material,geometry,parts};
   });
   return {batches,proxies,source,area:source.area.planformM2};
 }
@@ -82,14 +89,17 @@ export function createEightWings(metadata,compiled=compileWing()) {
     }
     return {mount,wrapper,ball,pin,fold};
   });
-  function setProgress(progress) {
-    const pose=stowPose(THREE.MathUtils.clamp(progress,0,1)),a=THREE.MathUtils.degToRad(pose.ballDeg);
+  function setProgress(progress,overrides=null) {
+    progress=THREE.MathUtils.clamp(progress,0,1);
     for(const w of wings) {
-      w.pin.rotation.z=-a;
-      w.pin.position.set(rootMount.pinReach*(Math.cos(a)-1),-rootMount.pinReach*Math.sin(a),0);
+      const automatic=wingStowPose(progress,w.mount),manual=overrides?.[pairKey(w.mount)];
+      const rotationDeg=manual?{x:manual.x,y:manual.y,z:manual.z}:{...automatic.rotationDeg};
+      const pose={...automatic,ballDeg:-rotationDeg.z,yawDeg:rotationDeg.y,rotationDeg,manual:!!manual};w.pose=pose;
+      w.pin.rotation.set(...['x','y','z'].map(axis=>THREE.MathUtils.degToRad(rotationDeg[axis])),'ZYX');
+      w.pin.position.set(rootMount.pinReach,0,0).applyQuaternion(w.pin.quaternion).sub(new THREE.Vector3(rootMount.pinReach,0,0));
       w.fold.rotation.y=-THREE.MathUtils.degToRad(pose.foldDeg);
     }
-    group.updateMatrixWorld(true);return pose;
+    group.updateMatrixWorld(true);return {foldDeg:Math.max(...wings.map(w=>w.pose.foldDeg)),ballDeg:Math.max(...wings.map(w=>w.pose.ballDeg))};
   }
   setProgress(0);return {group,wings,setProgress,compiled};
 }

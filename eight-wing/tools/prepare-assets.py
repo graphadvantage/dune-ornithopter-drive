@@ -9,6 +9,7 @@ from collections import defaultdict
 import json
 import struct
 import subprocess
+import math
 from socket_fit import measure_sockets,fit_exterior_curvature
 from cup_clearance import cut_socket_clearance
 
@@ -18,7 +19,7 @@ OUTPUT = SOURCE / 'eight-wing'
 CARBON_LENGTH = 8.94
 TARGET_CUP_RADIUS = .405
 INITIAL_AIRFRAME_SCALE = .3255182257436125
-AIRFRAME_SCALE_FACTOR = 1.815
+AIRFRAME_SCALE_FACTOR = 1.79051
 
 
 def fbx_models(path):
@@ -107,6 +108,24 @@ def connected_components(faces, vertices):
     return list(groups.values())
 
 
+def blade_width(faces,vertices,blade_ids):
+    """Maximum real cross-section chord, excluding the root/cowl and sweep."""
+    blade_ids=set(blade_ids);triangles=[]
+    for face,_ in faces:
+        if all(v[0] in blade_ids for v in face):
+            triangles.extend([[vertices[face[j][0]] for j in (0,i,i+1)] for i in range(1,len(face)-1)])
+    widest=0
+    for x in sorted({vertices[i][0] for i in blade_ids}):
+        section=set()
+        for triangle in triangles:
+            for a,b in zip(triangle,triangle[1:]+triangle[:1]):
+                if abs(a[0]-x)<1e-10:section.add((a[1],a[2]))
+                if min(a[0],b[0])<x<max(a[0],b[0]):
+                    t=(x-a[0])/(b[0]-a[0]);section.add((a[1]+t*(b[1]-a[1]),a[2]+t*(b[2]-a[2])))
+        if section:widest=max(widest,max(math.dist(a,b) for a in section for b in section))
+    return widest
+
+
 def main():
     vertices, normals, uv, objects = [], [], [], {}
     current = None; material = 'fuz'
@@ -155,10 +174,8 @@ def main():
         x, y, z = point
         return [-x*scale, (y-datum_y)*scale, (datum_z-z)*scale]
 
-    output_parts = []
-    for original_name, faces in objects.items():
-        if original_name in rotor_names:
-            continue  # Delete all original wings AND their complete root assemblies.
+    def pack_parts(original_name,faces,origin=None):
+        packed=[]
         splits = defaultdict(list)
         for face, mat in faces:
             name = original_name
@@ -171,6 +188,7 @@ def main():
                     if key not in lookup:
                         vi, ti, ni = key
                         p = normalize(vertices[vi])
+                        if origin is not None:p=[p[k]-origin[k] for k in range(3)]
                         n = normals[ni] if ni >= 0 else (0,1,0)
                         lookup[key] = len(positions)//3
                         positions.extend(round(x, 7) for x in p)
@@ -179,13 +197,19 @@ def main():
                     mapped.append(lookup[key])
                 for i in range(1, len(mapped)-1):
                     indices.extend([mapped[0], mapped[i], mapped[i+1]])
-            output_parts.append({'name': name, 'material': mat, 'positions': positions,
+            packed.append({'name': name, 'material': mat, 'positions': positions,
                                  'normals': norm, 'uv': texcoords, 'indices': indices,
                                  'pose': 'authored ground rest'})
+        return packed
+
+    output_parts=[]
+    for original_name,faces in objects.items():
+        if original_name in rotor_names:continue
+        output_parts.extend(pack_parts(original_name,faces))
 
     metadata = {'source': 'Ornithopter.obj', 'pivotSource': 'Ornithopter.FBX', 'units': 'metres',
                 'scale': scale, 'relativeScale': AIRFRAME_SCALE_FACTOR,
-                'scaleMethod': 'Uniform 1.815x scale relative to the original wing-matched airframe preview',
+                'scaleMethod': f'Uniform {AIRFRAME_SCALE_FACTOR}x scale relative to the original wing-matched airframe preview',
                 'sourceCarbonStart': carbon_start, 'sourceCarbonEnd': carbon_end,
                 'carbonLength': CARBON_LENGTH, 'datum': [0,datum_y,datum_z],
                 'airframeLength': (body_high[2]-body_low[2])*scale,
@@ -206,6 +230,37 @@ def main():
     metadata['triangles']=sum(len(p['indices'])//3 for p in output_parts)
     OUTPUT.mkdir(parents=True, exist_ok=True)
     (OUTPUT / 'airframe.json').write_text(json.dumps({'metadata': metadata, 'parts': output_parts}, separators=(',',':')))
+    # A separate, untouched authored root + wing, for a true-scale comparison.
+    reference_name='rotor003'
+    reference_origin=normalize(rotor_pivots[reference_name])
+    reference_parts=pack_parts(reference_name,objects[reference_name],reference_origin)
+    reference_blade=max(connected_components(objects[reference_name],vertices),
+                        key=lambda ids:max(vertices[i][0] for i in ids)-min(vertices[i][0] for i in ids))
+    blade_ids=set(reference_blade)
+    blade_faces=[(face,mat) for face,mat in objects[reference_name] if all(v[0] in blade_ids for v in face)]
+    blade_parts=pack_parts(reference_name+' blade',blade_faces,reference_origin)
+    mount_parts=[]
+    root_parts=[]
+    for ids in connected_components(objects[reference_name],vertices):
+        if set(ids)==blade_ids:continue
+        # The sphere/cowl is the only remaining component crossing the ball
+        # datum. Export the mount independently; WR-02 keeps its own cowl.
+        component_faces=[(face,mat) for face,mat in objects[reference_name] if all(v[0] in ids for v in face)]
+        if min(normalize(vertices[i])[0]-reference_origin[0] for i in ids)<0:
+            root_parts.extend(pack_parts(reference_name+' ball and cowl',component_faces,reference_origin))
+            continue
+        role='housing' if min(normalize(vertices[i])[0]-reference_origin[0] for i in ids)<.1 else 'arm'
+        for part in pack_parts(reference_name+' mount '+role,component_faces,reference_origin):
+            part['role']=role
+            mount_parts.append(part)
+    reference_metadata={'source':'Ornithopter.obj','sourceObject':reference_name,
+        'units':'metres','scale':scale,'relativeScale':AIRFRAME_SCALE_FACTOR,
+        'sourceBallPivot':reference_origin,'translationOnly':True,
+        'carbonLengthM':(max(vertices[i][0] for i in reference_blade)-min(vertices[i][0] for i in reference_blade))*scale,
+        'bladeWidthM':blade_width(objects[reference_name],vertices,reference_blade)*scale,
+        'ballToTipM':max(p['positions'][i] for p in reference_parts for i in range(0,len(p['positions']),3)),
+        'triangles':sum(len(p['indices'])//3 for p in reference_parts)}
+    (OUTPUT/'authored-wing.json').write_text(json.dumps({'metadata':reference_metadata,'parts':reference_parts,'bladeParts':blade_parts,'mountParts':mount_parts,'rootParts':root_parts},separators=(',',':')))
     texture_names = {'fuz': ['Base_Color','Normal','Roughness','Metallic','Mixed_AO'],
                      'int': ['Base_Color','Normal','Roughness','Metallic'],
                      'glass': ['Base_Color','Roughness','Metallic','Opacity','Emissive']}

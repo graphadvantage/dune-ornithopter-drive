@@ -1,6 +1,19 @@
 import * as THREE from '../wing-root/vendor/three.module.js';
 
 const assetBase=new URL('../meshes/eight-wing/',import.meta.url);
+function meshParts(parts,materials,name){
+  const group=new THREE.Group();group.name=name;
+  for(const part of parts){
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(part.positions,3));
+    geometry.setAttribute('normal',new THREE.Float32BufferAttribute(part.normals,3));
+    geometry.setAttribute('uv',new THREE.Float32BufferAttribute(part.uv,2));
+    geometry.setAttribute('uv1',geometry.attributes.uv);geometry.setIndex(part.indices);
+    const mesh=new THREE.Mesh(geometry,materials[part.material]);mesh.name=part.name;
+    mesh.castShadow=part.material!=='glass';mesh.receiveShadow=true;group.add(mesh);
+  }
+  return group;
+}
 export async function loadAirframe() {
   const response=await fetch(new URL('airframe.json',assetBase),{cache:'no-store'});
   if(!response.ok)throw new Error('Airframe assets missing. Run python3 eight-wing/tools/prepare-assets.py');
@@ -22,15 +35,10 @@ export async function loadAirframe() {
       ...(glass?{alphaMap:textures.Opacity,transparent:true,opacity:.68,depthWrite:false,side:THREE.DoubleSide,
         emissive:0xffffff,emissiveMap:textures.Emissive,emissiveIntensity:.2}:{} )});
   }));
-  const group=new THREE.Group();group.name='Purchased airframe — original wings removed';
-  for(const part of data.parts) {
-    const geometry=new THREE.BufferGeometry();
-    geometry.setAttribute('position',new THREE.Float32BufferAttribute(part.positions,3));
-    geometry.setAttribute('normal',new THREE.Float32BufferAttribute(part.normals,3));
-    geometry.setAttribute('uv',new THREE.Float32BufferAttribute(part.uv,2));
-    geometry.setAttribute('uv1',geometry.attributes.uv);geometry.setIndex(part.indices);
-    const mesh=new THREE.Mesh(geometry,materials[part.material]);mesh.name=part.name;
-    mesh.castShadow=part.material!=='glass';mesh.receiveShadow=true;group.add(mesh);
-  }
-  return {group,metadata:data.metadata};
+  const group=meshParts(data.parts,materials,'Purchased airframe — original wings removed');
+  const referenceResponse=await fetch(new URL('authored-wing.json',assetBase),{cache:'no-store'});
+  if(!referenceResponse.ok)throw new Error('Comparison asset missing. Run python3 eight-wing/tools/prepare-assets.py');
+  const reference=await referenceResponse.json();
+  const authoredWing={group:meshParts(reference.parts,materials,'Authored wing + root / rotor003'),metadata:reference.metadata,bladeParts:reference.bladeParts,mountParts:reference.mountParts,rootParts:reference.rootParts,materials};
+  return {group,metadata:data.metadata,authoredWing};
 }

@@ -1,17 +1,21 @@
 {
   "wings": 8,
-  "bodyLength": 16.430226782794872,
-  "carbonLength": 8.94,
-  "hingeToTip": 10,
-  "totalWingArea": 25.3019992278363,
+  "bodyLength": 22.86,
+  "modelBodyLength": 16.208531877058977,
+  "metresPerModelUnit": 1.410368327828339,
+  "carbonLength": 12.60869285078535,
+  "hingeToTip": 14.10368327828339,
+  "totalWingArea": 50.32918889127451,
   "batchesPerWing": 18,
   "clearance": {
-    "status": "overlap",
-    "firstOverlap": {
-      "progress": 0.494,
-      "label": "Starboard lower forward / Starboard lower aft",
-      "a": "Carbon blade shell with open outer trailing edge",
-      "b": "Lower root cap"
-    }
+    "steps": 17,
+    "minimum": 0,
+    "closest": {
+      "progress": 0.9375,
+      "label": "Port lower forward",
+      "a": "Upper eye plate",
+      "b": "Airframe + original ground-resting gear"
+    },
+    "surfaceChecks": 11184
   }
 }

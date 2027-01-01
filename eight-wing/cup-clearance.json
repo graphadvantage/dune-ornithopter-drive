@@ -1,0 +1,120 @@
+{
+  "scope": "full-airframe-wings-ground",
+  "marginM": 0.0002820736655656678,
+  "wingMarginM": 0.002820736655656678,
+  "groundMarginM": 0.002820736655656678,
+  "stops": {
+    "lower forward": {
+      "foldDeg": 90,
+      "rollDeg": -1.3,
+      "yawDeg": -2.9,
+      "ballDeg": -11.5
+    },
+    "lower aft": {
+      "foldDeg": 90,
+      "rollDeg": 1,
+      "yawDeg": -2.8,
+      "ballDeg": 31.8
+    },
+    "upper forward": {
+      "foldDeg": 90,
+      "rollDeg": -1.5,
+      "yawDeg": -3.4,
+      "ballDeg": 3.9
+    },
+    "upper aft": {
+      "foldDeg": 90,
+      "rollDeg": 1.6,
+      "yawDeg": -1.8,
+      "ballDeg": 21.6
+    }
+  },
+  "rotations": {
+    "lower forward": {
+      "x": -1.3,
+      "y": -2.9,
+      "z": 11.5
+    },
+    "lower aft": {
+      "x": 1,
+      "y": -2.8,
+      "z": -31.8
+    },
+    "upper forward": {
+      "x": -1.5,
+      "y": -3.4,
+      "z": -3.9
+    },
+    "upper aft": {
+      "x": 1.6,
+      "y": -1.8,
+      "z": -21.6
+    }
+  },
+  "phases": {
+    "aftFoldStart": 0,
+    "aftFoldEnd": 0.25,
+    "aftPivotStart": 0.25,
+    "aftPivotEnd": 0.5,
+    "forwardFoldStart": 0.5,
+    "forwardFoldEnd": 0.75,
+    "forwardPivotStart": 0.75,
+    "forwardPivotEnd": 1
+  },
+  "variants": {
+    "wr01": {
+      "status": "blocked",
+      "continuous": false,
+      "stageConflicts": [
+        {
+          "progress": 0.5,
+          "pairs": [
+            "Starboard upper aft/root vs airframe",
+            "Port upper aft/root vs airframe"
+          ]
+        },
+        {
+          "progress": 0.75,
+          "pairs": [
+            "Starboard upper aft/root vs airframe",
+            "Port upper aft/root vs airframe"
+          ]
+        },
+        {
+          "progress": 1,
+          "pairs": [
+            "Starboard upper aft/root vs airframe",
+            "Port upper aft/root vs airframe"
+          ]
+        }
+      ]
+    },
+    "wr02": {
+      "status": "blocked",
+      "continuous": false,
+      "stageConflicts": [
+        {
+          "progress": 0.5,
+          "pairs": [
+            "Starboard upper aft/root vs airframe",
+            "Port upper aft/root vs airframe"
+          ]
+        },
+        {
+          "progress": 0.75,
+          "pairs": [
+            "Starboard upper aft/root vs airframe",
+            "Port upper aft/root vs airframe"
+          ]
+        },
+        {
+          "progress": 1,
+          "pairs": [
+            "Starboard upper aft/root vs airframe",
+            "Port upper aft/root vs airframe"
+          ]
+        }
+      ]
+    }
+  }
+}
