@@ -129,8 +129,11 @@ document.addEventListener('fullscreenchange',()=>$('#fullscreen').setAttribute('
 
 const filenames=['08a01f3d66','126e069204','2326d8d1f0','3b761979c5','3cb0ce295d','457b590097','5b13211f62','5bf4341d0b','6b4c10dc62','c0ede6de28','c27090aa16','caa56f5f26','cc21b41447','da2e53417f','f8e6802269'];
 const referenceNames=['Underside / deployed wings','Front elevation / root pairs','Side elevation / raised wings','Front three-quarter view','Rear three-quarter view','Wireframe / underside','Root context / cockpit side','Rear elevation / blade roots','Front three-quarter / full airframe','Flight / feathered blade context','Wireframe / folded wings','Wireframe / root attachment','Top / root transition and tip rails','Wireframe / full planform','Root underside / exposed clevis'];
-const references=[{src:'../wing-root.png',title:'Wing-root assembly'},{src:'../wing-root-closeup.png',title:'Wing-root clevis and ribbed arm'},{src:'../wing-tip-closeup.png',title:'Wingtip / open trailing-edge slot'},
+const references=[{src:'../reference-images/wing-root.png',title:'Wing-root assembly'},{src:'../reference-images/wing-root-closeup.png',title:'Wing-root clevis and ribbed arm'},{src:'../reference-images/wing-tip-closeup.png',title:'Wingtip / open trailing-edge slot'},
   ...filenames.map((id,i)=>({src:`../reference-images/ornithopter-futuristic-helicopter-with-two-propellers-3d-model-${id}.${id==='6b4c10dc62'?'webp':'jpg'}`,title:referenceNames[i]}))];
+// The images are kept out of the repository, so a fresh clone has none to show.
+const firstReference=$('.reference-thumbs img'),hideReferences=()=>{$('.reference-section').hidden=true;};
+if(firstReference.complete&&!firstReference.naturalWidth)hideReferences();else firstReference.addEventListener('error',hideReferences);
 const dialog=$('#reference-dialog');let referenceIndex=0;
 function showReference(index){referenceIndex=(index+references.length)%references.length;const reference=references[referenceIndex];
   $('#reference-image').src=reference.src;$('#reference-image').alt=reference.title;$('#reference-title').textContent=reference.title;

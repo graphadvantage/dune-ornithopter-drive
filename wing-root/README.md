@@ -55,7 +55,7 @@ A rough estimate for 275kg of thrust per wing is 4.4kg/s of air supplied at abou
 
 ## Image review
 
-All 15 supplied `reference-images` files were reviewed along with the three new root-directory close-ups. All 18 are available in the on-page reference viewer. The older `wing.png` was also used to check the planform and slot extent.
+All 15 supplied `reference-images` files were reviewed along with the three close-ups there. The images are not in the repository; the on-page reference viewer shows all 18 when the folder is present and hides itself when it is not. The older `wing.png` was also used to check the planform and slot extent.
 
 | Reference | Geometry observation |
 | --- | --- |
