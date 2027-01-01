@@ -1,14 +1,17 @@
 // Jet-wing flight model. Two turbofans feed tilting body jets, the tip vents of
 // all eight wings and a tail-boom nozzle. The engines are assumed to deliver what
 // is asked of them. Blown wings carry the craft in cruise and flap slowly.
+// Spans are measured from the fold pin, as in the CAD model.
 // SI units, except forces marked Kg (kilograms-force). Quasi-static and per wing.
-import { bladeStart, bladeEnd, bladeStation, slot, rootArm, sectionAt, ventAxisZ, ventLimitDeg, wingProperties } from './structure.js';
+import { bladeStart, bladeEnd, bladeStation, slot, rootArm, rootMount, sectionAt, ventAxisZ, ventLimitDeg, wingProperties } from '../wing-root/structure.js';
 
 // Sizes are design assumptions, not measurements.
 export const jetCraft = Object.freeze({
   wings: 8, weightKg: 8500,
   tipJetKg: 275,         // most thrust from one wing's pair of tip vents
-  tailJetKg: 400, tailArmMeters: 7, tailLimitDeg: 30, // steady tail-boom nozzle for pitch and yaw
+  // Steady tail nozzles for pitch and yaw. The craft is 75 ft long; the centre of gravity
+  // is taken at the mean wing root in ../meshes, 7.3 m behind the nose.
+  lengthMeters: 22.86, tailJetKg: 400, tailArmMeters: 15.5, tailLimitDeg: 30,
   maxForwardMps: 120, maxReverseMps: 20, maxVerticalMps: 10, // flutter is not modelled
   hoverTravelMeters: 7, cruiseTravelMeters: 2.5, cruiseMps: 62, // flapping travel of the tip
   usableLift: 1.4,       // wing lift coefficient with the slot blowing, below stall
@@ -22,11 +25,14 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const smooth = t => { const u = clamp(t, 0, 1); return u * u * (3 - 2 * u); };
 const X = Array.from({ length: count }, (_, i) => bladeStart + (i + 0.5) * dx);
 const S = X.map(sectionAt), massAt = S.map(s => s.massPerMeter * dx);
+// The wing flaps about the ball's centre, which lies inboard of the fold pin.
+const reach = rootMount.pinReach, R = X.map(x => x + reach), tipRadius = bladeEnd + reach;
 const chordAt = X.map(x => { const s = bladeStation(x); return s.fullTrailing - s.leading; });
 const inSlot = X.map(x => x >= slot.start && x < slot.end), slotCount = inSlot.filter(Boolean).length;
 const jetShare = inSlot.map(b => b ? 1 / slotCount : 0);
 const liftRaw = chordAt.map((w, i) => w * (inSlot[i] ? c.slotLiftGain : 1)), liftSum = liftRaw.reduce((a, b) => a + b);
 const liftShare = liftRaw.map(v => v / liftSum);
+const armInertia = rootArm.massPerMeter * ((rootArm.to + reach) ** 3 - (rootArm.from + reach) ** 3) / 3;
 const wing = wingProperties(), areaM2 = chordAt.reduce((a, w) => a + w * dx, 0) * c.wings;
 
 // Bend a blade held at the arm. Loads are newtons per strip, positive upward.
@@ -49,19 +55,20 @@ function motion(point, phase) {
   const w = 2 * Math.PI * point.frequencyHz, stroke = point.strokeAmpRad * Math.cos(phase);
   const rate = -point.strokeAmpRad * w * Math.sin(phase), accel = -w * w * stroke;
   const speed = Math.abs(point.forwardSpeedMps);
-  const feather = clamp(Math.atan(rate * c.featherStation / Math.max(speed, 25)), -c.maxFeatherRad, c.maxFeatherRad);
+  const feather = clamp(Math.atan(rate * (c.featherStation + reach) / Math.max(speed, 25)), -c.maxFeatherRad, c.maxFeatherRad);
   return { stroke, rate, accel, feather, sweep: 0.15 * point.strokeAmpRad * Math.sin(2 * phase), speed };
 }
 function flappingLoads(point, m) {
   // Slow flapping approaches the blade's own 5.6 Hz bending rate, which amplifies it.
   const gain = 1 / (1 - Math.min(0.8, point.frequencyHz / wing.firstBendingHz) ** 2);
   return X.map((x, i) => {
-    const flow = m.speed * Math.tan(m.feather) - m.rate * x;
+    const flow = m.speed * Math.tan(m.feather) - m.rate * R[i];
     return gain * (0.5 * air * chordAt[i] * dx * (c.liftSlope * m.speed * flow + c.broadsideDrag * flow * Math.abs(flow))
-      - massAt[i] * x * m.accel);
+      - massAt[i] * R[i] * m.accel);
   });
 }
-// The vent force that straightens the blade against the flapping load.
+// The vents exist to protect the wing: they push against the flapping load so the
+// root and tip torques balance and the blade stays straight.
 const wantedBalance = loads => -bend(loads).tip / flexPerNewton;
 
 // Full state at one moment of the flap cycle.
@@ -69,18 +76,20 @@ export function sampleJetWing(point, phase) {
   const m = motion(point, phase), flapping = flappingLoads(point, m), most = c.tipJetKg * g;
   const balance = point.balancing ? wantedBalance(flapping) : 0;
   // The vents turn at most 80 degrees from aft, so some thrust always points aft.
-  const normal = clamp(point.tipLiftKg * g + balance, -most * ventSin, most * ventSin);
+  const normal = clamp(balance, -most * ventSin, most * ventSin);
   const aft = Math.max(Math.abs(normal) * ventCos / ventSin, 0.03 * most,
     point.tipAftShare * Math.sqrt(Math.max(0, most * most - normal * normal)));
   const steady = X.map((_, i) => liftShare[i] * point.wingLiftKg * g / c.wings - massAt[i] * g);
-  const applied = normal - point.tipLiftKg * g, swing = flapping.map((v, i) => v + jetShare[i] * applied);
-  const shape = bend(steady.map((v, i) => v + swing[i] + jetShare[i] * point.tipLiftKg * g));
+  const swing = flapping.map((v, i) => v + jetShare[i] * normal);
+  const shape = bend(steady.map((v, i) => v + swing[i]));
   let loadFraction = 0, loadAtMeters = 0;
   for (let i = 0; i < count; i++) if (X[i] > rootArm.to && X[i] < 9.5) {
     const used = Math.abs(shape.moment[i]) / S[i].flatwiseLimit;
     if (used > loadFraction) { loadFraction = used; loadAtMeters = X[i]; }
   }
-  return { ...m, normalKg: normal / g, aftKg: aft / g, valve: Math.hypot(normal, aft) / most,
+  // Torque that flapping asks of the root drive, about the ball's centre.
+  const rootTorqueKnm = (swing.reduce((sum, v, i) => sum + v * R[i], 0) - armInertia * m.accel) / 1000;
+  return { ...m, rootTorqueKnm, normalKg: normal / g, aftKg: aft / g, valve: Math.hypot(normal, aft) / most,
     // Exhaust direction in the blade's frame: 0 aft, +90 degrees down (pushes the wing up).
     ventRad: Math.atan2(normal, aft), swing, swingFlex: bend(swing).tip, tipFlex: shape.tip,
     deflection: shape.deflection, moment: shape.moment, loadFraction, loadAtMeters };
@@ -102,7 +111,7 @@ export const deflectionAt = (deflection, x) => {
 export const ventStarts = [6.35, 6.75, 7.15, 7.55, 7.95, 8.35, 8.7, 9.05, 9.4, 9.75].map(x => ({ x, z: ventAxisZ(x) }));
 
 const travelAt = speed => c.hoverTravelMeters + (c.cruiseTravelMeters - c.hoverTravelMeters) * smooth(speed / c.cruiseMps);
-const strokeAt = speed => Math.asin(travelAt(speed) / 2 / bladeEnd);
+const strokeAt = speed => Math.asin(travelAt(speed) / 2 / tipRadius);
 function peakBalance(point, samples = 24) {
   let peak = 0;
   for (let i = 0; i < samples; i++) peak = Math.max(peak, Math.abs(wantedBalance(flappingLoads(point, motion(point, i / samples * 2 * Math.PI)))));
@@ -127,8 +136,7 @@ function trim(forward, climb) {
   const drag = total * (areaM2 * c.wingDrag + c.bodyDragM2 * cos * cos + c.verticalDragM2 * sin * sin)
     + (q > 0 ? lift * lift / (q * c.inducedM2) : 0);
   const up = w + drag * sin - lift * cos, along = Math.sign(forward) * (drag * cos + lift * sin);
-  const carried = clamp(up / w, 0, 1); // share of weight still on jets
-  return { lift, drag, up, along, tip: carried * 0.7 * c.tipJetKg * g };
+  return { lift, drag, up, along };
 }
 // Force of the tail nozzle on the craft and its turning moments. Exhaust turned
 // up pushes the tail down, so the nose rises; exhaust turned right swings the nose right.
@@ -145,11 +153,11 @@ export function solveJetWing(forwardCommand, climbCommand, { frequencyHz = null,
   const scale = Math.min(1, tipLimitMps / (Math.hypot(...wanted) || 1));
   const forward = wanted[0] * scale, climb = wanted[1] * scale, t = trim(forward, climb);
   const point = { forwardSpeedMps: forward, climbSpeedMps: climb, strokeAmpRad: strokeAt(Math.abs(forward)),
-    wingLiftKg: t.lift / g, tipLiftKg: t.tip / g, balancing, tipAftShare: 0 };
-  let hz = frequencyHz ?? balancedFrequency(point, c.tipJetKg * ventSin * 0.99 - point.tipLiftKg);
+    wingLiftKg: t.lift / g, balancing, tipAftShare: 0 };
+  let hz = frequencyHz ?? balancedFrequency(point, c.tipJetKg * ventSin * 0.99);
   // Keep flapping plus flight speed under the wingtip limit.
   const spare = Math.sqrt(Math.max(0, tipLimitMps ** 2 - forward ** 2 - climb ** 2));
-  hz = clamp(Math.min(hz, spare / (point.strokeAmpRad * bladeEnd * 2 * Math.PI)), 0, c.maxFlapHz);
+  hz = clamp(Math.min(hz, spare / (point.strokeAmpRad * tipRadius * 2 * Math.PI)), 0, c.maxFlapHz);
   point.frequencyHz = hz;
   // Open the vents aft only as far as the craft needs forward thrust.
   const cycle = (samples = 48) => Array.from({ length: samples }, (_, i) => sampleJetWing(point, i / samples * 2 * Math.PI));
@@ -163,6 +171,8 @@ export function solveJetWing(forwardCommand, climbCommand, { frequencyHz = null,
   let jetUp = t.up / g - tipLift - tail.upKg; const jetAlong = alongKg - tipThrust;
   if (jetUp < 0) { if (forward > 0) point.wingLiftKg = Math.max(0, point.wingLiftKg + jetUp); jetUp = 0; }
   const states = cycle(); // blade loads at the final wing lift
+  const unaided = { ...point, balancing: false }, peak = (list, key) => Math.max(...list.map(s => Math.abs(s[key])));
+  const bare = Array.from({ length: 48 }, (_, i) => sampleJetWing(unaided, i / 48 * 2 * Math.PI));
   const bodyJetKg = Math.hypot(jetUp, jetAlong);
   return Object.assign(point, { dragKg: t.drag / g, bodyJetKg, bodyLiftKg: jetUp, jetTiltDeg: Math.atan2(jetAlong, jetUp) * 180 / Math.PI,
     tipLiftTotalKg: tipLift, tipThrustTotalKg: tipThrust, tail,
@@ -170,7 +180,8 @@ export function solveJetWing(forwardCommand, climbCommand, { frequencyHz = null,
     // Blade pitch that gives the lift, measured from the horizon.
     pitchRad: (t.lift > 0 ? t.lift / (0.5 * air * forward * forward * areaM2 * c.liftSlope) : 0.06)
       + Math.atan2(climb, Math.max(Math.abs(forward), 60)) * (forward < 0 ? -1 : 1),
-    peakLoadFraction: Math.max(...states.map(s => s.loadFraction)), flexSwingMeters: Math.max(...states.map(s => s.swingFlex)) - Math.min(...states.map(s => s.swingFlex)),
+    peakLoadFraction: peak(states, 'loadFraction'), unaidedLoadFraction: peak(bare, 'loadFraction'),
+    rootTorqueKnm: peak(states, 'rootTorqueKnm'), unaidedRootTorqueKnm: peak(bare, 'rootTorqueKnm'), flexSwingMeters: Math.max(...states.map(s => s.swingFlex)) - Math.min(...states.map(s => s.swingFlex)),
     ventMinDeg: Math.min(...states.map(s => s.ventRad)) * 180 / Math.PI, ventMaxDeg: Math.max(...states.map(s => s.ventRad)) * 180 / Math.PI,
     balancePointMeters: hz > 0 ? balancePoint(point) : null });
 }

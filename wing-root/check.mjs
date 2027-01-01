@@ -5,7 +5,7 @@ import * as THREE from './vendor/three.module.js';
 globalThis.document = { createElement: () => ({ width: 128, height: 128,
   getContext: () => ({ fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} }) }) };
 const { createWingAssembly, bladeStation } = await import('./model.js');
-const { airLoadMoment, bladeHalf, bladeThickness, bleedOpening, bleedSection, coveRadius, layup, sectionAt, slot, valveClosedDeg,
+const { airLoadMoment, bladeHalf, bladeThickness, bleedOpening, bleedSection, coveRadius, layup, rootMount, sectionAt, slot, stowBallDeg, stowPose, valveClosedDeg,
   ventAxisZ, ventLimitDeg, ventLip, ventRadius, vents, ventThroat, ventThroatM2, wingProperties } = await import('./structure.js');
 const model = createWingAssembly();
 let meshes = 0, vertices = 0;
@@ -64,11 +64,11 @@ const throughJoint = z => new THREE.Raycaster(new THREE.Vector3(-.2, 0, z), new 
 for (const z of [-.028, 0, .028]) assert.equal(throughJoint(z).length, 0, `Open valve must be clear at z ${z}`);
 assert.equal(bleedOpening(0), 1); assert.equal(bleedOpening(90), 0); assert.ok(valveClosedDeg < 70);
 for (const degrees of [Math.ceil(valveClosedDeg), 75, 90]) {
-  model.setPose(degrees, 0);
+  model.setPose(degrees);
   for (const z of [-.028, 0, .028]) assert.ok(/eye wall/.test(throughJoint(z)[0]?.object.name), `Eye must close the valve at ${degrees}°`);
   assert.equal(model.exhaust.visible, false, 'No exhaust with the joint shut');
 }
-model.setPose(0, 0);
+model.setPose(0);
 assert.equal(model.exhaust.visible, true);
 // The duct fits between the spar caps and never chokes the flow before the vents.
 for (let x = 1.1; x < 9.6; x += .05) {
@@ -115,7 +115,16 @@ for (const x of [6.5, 8, 9, 9.9]) {
   assert.ok(hits(trailing - .006).length > 0, `Solid outer rail at ${x}m`);
   assert.ok(hits(trailing - .08).length > 0, `Solid blade at ${x}m`);
 }
-const socket = model.group.getObjectByName('Flared root socket');
+// The cowl encloses the ball without touching it except at its seat, keeps the
+// proportions measured from the mesh, and leaves the fold pin well outside.
+const inBall = new THREE.Vector3(), { ballRadius, cowlRadius, coneFrom, mouthAt, mouthRadius, pinReach } = rootMount;
+for (const name of ['Cowl cone', 'Cowl cover cone', 'Cowl dome']) {
+  const at = model.parts.find(part => part.name === name).geometry.getAttribute('position');
+  for (let i = 0; i < at.count; i++) assert.ok(Math.hypot(at.getX(i) + pinReach, at.getY(i), at.getZ(i)) > ballRadius + .01, `${name} must clear the ball`);
+}
+for (const [value, share] of [[coneFrom, .35], [mouthAt, 1.10], [mouthRadius, .48], [pinReach, 1.84]])
+  assert.ok(Math.abs(value / cowlRadius - share) < .02, 'Root must keep the proportions of the reference mesh');
+const socket = model.group.getObjectByName('Flared root cowl');
 const socketBox = new THREE.Box3().setFromObject(socket);
 const point = new THREE.Vector3();
 const covers=['Upper','Lower'].map(name=>model.group.getObjectByName(`${name} clevis shroud cover`));
@@ -123,7 +132,7 @@ const coverBounds=covers.map(cover=>new THREE.Box3().setFromObject(cover));
 const coverSide=covers[0].material.side;
 covers[0].material.side=THREE.DoubleSide;
 for (let degrees = 0; degrees <= 90; degrees += 5) {
-  model.setPose(degrees, 0);
+  model.setPose(degrees);
   const tip = model.wing.localToWorld(new THREE.Vector3(10, 0, 0));
   assert.ok(Math.abs(tip.length() - 10) < 1e-8, 'Folding must preserve the ten metre root-to-tip span');
   assert.ok(Math.abs(tip.x - 10 * Math.cos(degrees * Math.PI / 180)) < 1e-8);
@@ -133,6 +142,7 @@ for (let degrees = 0; degrees <= 90; degrees += 5) {
     const positions = object.geometry.getAttribute('position');
     for (let i = 0; i < positions.count; i += 3) {
       point.fromBufferAttribute(positions, i).applyMatrix4(object.matrixWorld);
+      assert.ok(inBall.copy(point).setX(point.x + pinReach).length() > cowlRadius, `Wing must clear the cowl dome at ${degrees}°`);
       assert.ok(!socketBox.containsPoint(point), `Wing must clear the socket at ${degrees}°: ${object.name}`);
     }
   });
@@ -152,8 +162,14 @@ for (let degrees = 0; degrees <= 90; degrees += 5) {
     }
   });
 }
+// Fully stowed: blade straight aft, and the ball has rolled its trailing edge up.
+const stowed = stowPose(1); model.setPose(stowed.foldDeg); model.setBall(stowed.ballDeg);
+const axis = (x, z) => new THREE.Vector3(x, 0, z).transformDirection(model.wing.matrixWorld);
+assert.ok(axis(1, 0).z > 1 - 1e-9 && Math.abs(axis(0, 1).y - Math.sin(stowBallDeg * Math.PI / 180)) < 1e-9, 'Stowed wing must point aft, trailing edge up');
+assert.ok(model.group.localToWorld(new THREE.Vector3(-pinReach, 0, 0)).distanceTo(new THREE.Vector3(-pinReach, 0, 0)) < 1e-9, 'The ball must turn about its own centre');
+model.setBall(0);
 covers[0].material.side=coverSide;
-model.setPose(0, 0);
+model.setPose(0);
 for (const mode of ['clay', 'xray', 'material']) model.setMaterial(mode);
 assert.ok(model.parts.every(part => part.material === part.userData.originalMaterial));
 console.log(`Wing CAD geometry checks passed: ${meshes} meshes, ${vertices.toLocaleString()} vertices; ${model.area.planformM2.toFixed(5)}m² planform, 10m span, 0.40/0.20m chord, real tip opening, upper/lower shrouds, 19 fold positions, socket/shroud clearance and material restoration.`);

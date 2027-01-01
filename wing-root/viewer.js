@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { createWingAssembly } from './model.js';
-import { ventLimitDeg } from './structure.js';
+import { stowPose, ventLimitDeg } from './structure.js';
 
 const $ = selector => document.querySelector(selector);
 const canvas = $('#viewport'), workspace = $('#workspace');
@@ -38,14 +38,15 @@ const carbonBounds=model.group.getObjectByName('Carbon blade shell with open out
 $('#carbon-length').textContent=(carbonBounds.max.x-carbonBounds.min.x).toFixed(2);
 $('#wing-area').textContent=model.area.planformM2.toFixed(3);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(70,70),new THREE.ShadowMaterial({color:0x465040,opacity:.16}));
-ground.rotation.x=-Math.PI/2;ground.position.y=-.425;ground.receiveShadow=true;scene.add(ground);
-const grid = new THREE.GridHelper(40,80,0xc1c8bb,0xd6d9cf);grid.position.set(4,-.427,0);grid.material.transparent=true;grid.material.opacity=.32;scene.add(grid);
+ground.rotation.x=-Math.PI/2;ground.position.y=-1.05;ground.receiveShadow=true;scene.add(ground);
+const grid = new THREE.GridHelper(40,80,0xc1c8bb,0xd6d9cf);grid.position.set(4,-1.052,0);grid.material.transparent=true;grid.material.opacity=.32;scene.add(grid);
 const viewNames={assembly:'COMPLETE WING / 10.00 M',root:'ROOT CONNECTION',joint:'CLEVIS & FOLDING PIN',tip:'SLOTTED WINGTIP',vent:'PIVOTING TIP VENTS',top:'PLANFORM / TOP VIEW'};
 let currentView='root', fold=0, foldAnimation=null, cameraAnimation=null, width=1, height=1, viewWidth=1;
 let viewReady=false, userNavigated=false;
 const worldPoint=new THREE.Vector3(), projected=new THREE.Vector3();
 const annotationSpecs=[
-  {id:'socket',label:'Wing mount',detail:'Aluminum / titanium',views:['root'],side:'left',dy:72},
+  {id:'ball',label:'Drive ball',detail:'Inside the cowl, see X-ray',views:['root'],side:'left',dy:-60},
+  {id:'socket',label:'Root cowl',detail:'Rides on the ball',views:['root'],side:'left',dy:95},
   {id:'pin',label:'Wing joint',detail:'Aluminum / titanium',views:['root','joint'],side:'left',dy:-78},
   {id:'arm',label:'Wing root',detail:'Aluminum / titanium',views:['root'],dy:-75},
   {id:'socket',label:'Metal root assembly',detail:'Aluminum / titanium',views:['assembly','top'],side:'left',dy:-55},
@@ -71,7 +72,7 @@ new ResizeObserver(resize).observe(canvas);window.addEventListener('resize',resi
 
 function transformedBox(min,max,parent=model.group){parent.updateWorldMatrix(true,false);return new THREE.Box3(new THREE.Vector3(...min),new THREE.Vector3(...max)).applyMatrix4(parent.matrixWorld);}
 function viewBounds(name){
-  if(name==='root')return transformedBox([-1.16,-.42,-.43],[2.15,.42,.43]);
+  if(name==='root')return transformedBox([-1.16,-.42,-.43],[2.0,.42,.43]);
   if(name==='joint')return transformedBox([-.48,-.18,-.17],[.55,.19,.21]);
   if(name==='vent')return transformedBox([8.0,-.1,.02],[9.0,.1,.42],model.wing);
   if(name==='tip')return transformedBox([8.25,-.05,-.105],[10.03,.05,.36],model.wing);
@@ -99,10 +100,10 @@ document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',(
 $('#fit').addEventListener('click',()=>frameView('assembly'));
 
 function setFold(value){
-  fold=THREE.MathUtils.clamp(Number(value),0,90);model.setPose(fold,0);
-  $('#fold').value=fold;$('#fold-value').value=`${fold.toFixed(fold%1>.05?1:0)}°`;
-  $('#pose-state').textContent=fold<.1?'DEPLOYED':fold>89.9?'STOWED':'PARTIAL FOLD';
-  $('#fold-action span').textContent=fold>45?'Unstow wing':'Stow wing';
+  fold=THREE.MathUtils.clamp(Number(value),0,100);const pose=stowPose(fold/100);model.setPose(pose.foldDeg);model.setBall(pose.ballDeg);
+  $('#fold').value=fold;$('#fold-value').value=`Joint ${Math.round(pose.foldDeg)}° · Ball ${Math.round(pose.ballDeg)}°`;
+  $('#pose-state').textContent=fold<.1?'DEPLOYED':fold>99.9?'STOWED':'PARTIAL FOLD';
+  $('#fold-action span').textContent=fold>50?'Unstow wing':'Stow wing';
   const open=Math.round(model.bleed*100);$('#bleed-state').textContent=open>=100?'Open':open?`${open}% open`:'Closed';
 }
 function setVent(value){
@@ -114,7 +115,7 @@ $('#vent').min=-ventLimitDeg;$('#vent').max=ventLimitDeg;
 $('#vent').addEventListener('input',e=>setVent(e.target.value));
 $('#exhaust').addEventListener('change',e=>model.setExhaust(e.target.checked));
 $('#fold').addEventListener('input',e=>{foldAnimation=null;setFold(e.target.value);});
-$('#fold-action').addEventListener('click',()=>{foldAnimation={started:performance.now(),from:fold,to:fold>45?0:90};});
+$('#fold-action').addEventListener('click',()=>{foldAnimation={started:performance.now(),from:fold,to:fold>50?0:100};});
 document.querySelectorAll('[data-material]').forEach(b=>b.addEventListener('click',()=>{
   model.setMaterial(b.dataset.material);document.querySelectorAll('[data-material]').forEach(other=>{const selected=other===b;other.classList.toggle('selected',selected);other.setAttribute('aria-pressed',String(selected));});
 }));

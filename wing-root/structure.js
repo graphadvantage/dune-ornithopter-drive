@@ -20,6 +20,27 @@ const fair = rows => {
   };
 };
 
+// Root mount. The drive turns the ball; the cowl, clevis and wing ride on it. The
+// cowl's shape is measured from the rotor in ../meshes: a dome of radius R around
+// the ball's centre that runs into a straight cone at 0.35 R, with the mouth at
+// 1.10 R and the fold pin at 1.84 R. Its cover lifts off at splitAt: forward of
+// that, the cowl clears the drive rollers at full stroke.
+export const rootMount = Object.freeze({ ballRadius: 0.323, cowlRadius: 0.4, coneFrom: 0.14,
+  splitAt: 0.24, mouthAt: 0.44, mouthRadius: 0.196, pinReach: 0.74 });
+// Stowing uses only the two real joints. The fold pin swings the wing aft; then the
+// ball rolls about the fore-aft axis, tipping the joint down and the folded wing's
+// trailing edge up. Past about 55 degrees the cowl would meet the drive rollers.
+export const stowBallDeg = 50;
+export const stowPose = progress => {
+  const t = Math.max(0, Math.min(1, progress));
+  return { foldDeg: 90 * Math.min(1, t / 0.6), ballDeg: stowBallDeg * Math.max(0, (t - 0.6) / 0.4) };
+};
+// Outer radius of the cowl, x metres outboard of the ball's centre.
+export const cowlOuter = x => {
+  const { cowlRadius: r, coneFrom: from, mouthAt, mouthRadius } = rootMount, start = Math.sqrt(r * r - from * from);
+  return x <= from ? Math.sqrt(Math.max(0, r * r - x * x)) : start + (mouthRadius - start) * (x - from) / (mouthAt - from);
+};
+
 // Outer planform, unchanged from the reference geometry.
 export const slot = Object.freeze({ start: 6.14, end: 9.965, setback: 0.052, railChord: 0.012, railDepth: 0.006 });
 export const bladeStart = 1.06, bladeEnd = 10;

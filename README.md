@@ -17,6 +17,12 @@ The app is a single HTML file with no build step. It combines a CAD-style assemb
 
 The spice must flow.
 
+## Pages
+
+- [`index.html`](index.html): the flapping-wing prototype described here.
+- [`jet-wing-simulator/`](jet-wing-simulator/README.md): the jet-wing simulator, using the CAD wing.
+- [`wing-root/`](wing-root/README.md): the CAD study of the wing, root joint, bleed path and tip vents.
+
 ## Run locally
 
 Open [index.html](index.html) in a browser with WebGL support. Alternatively, run this command from the repository directory:
@@ -77,20 +83,6 @@ The speed readouts remain heuristic, no-wind equilibrium estimates, not a simula
 - **Source code:** the centered GitHub icon at the bottom of the controls opens this repository in a new tab. It sits at the bottom of the desktop sidebar and follows the controls as a scrollable row on mobile.
 
 Navigation uses Three.js r161 OrbitControls with damping. Its MIT-licensed source is included in the HTML alongside the matching Three.js import, keeping the app's single-file workflow.
-
-### Jet-wing mode
-
-**Flight mode → Jet wing** replaces fast flapping with jet lift, blown wings and slow flapping, using the 10 m wing from [`wing-root`](wing-root/README.md) with its real mass, stiffness and load limit. Two turbofans are assumed to supply whatever thrust is needed.
-
-- **Hover:** tilting body jets carry most of the weight and the tip vents the rest. The vents give at most 275 kg per wing.
-- **Cruise:** from about 62 m/s the blown wings carry all of it. Forward speed is capped at 120 m/s, reverse at 20 m/s and climb or descent at 10 m/s, because flutter is not modeled.
-- **Balanced flex:** the vents turn through the stroke, exhaust up at the top and down at the bottom, to cancel the bending that flapping causes. The purple ring marks where that bending is zero, about 5 m out. Automatic flapping runs as fast as the vents can fully balance: about 0.6 Hz in hover and 1.7 Hz in cruise. Turn off **Balance flex** to compare.
-- **Tail nozzle:** a 400 kg jet on a 7 m boom turns up to 30° for pitch and yaw. The model reports its turning moments; it does not rotate the craft.
-- **Streamlines** show the direction and strength of the vent exhaust. The panel shows a section through a vent and the tail nozzle from the side and above.
-
-Flapping runs in real time here. **Blade load** is the highest bending in the cycle against the spar's assumed repeated-bending limit; above 100% the blade would not last. Forces are quasi-steady. Jet sizes, drag, blown lift (coefficient 1.4) and the 7 m hover stroke are design assumptions. Blade twist, edgewise loads, flutter and fuel use are not modeled.
-
-The flight model is `wing-root/jet-wing.js`. The page holds a generated copy: run `node wing-root/embed.mjs` after editing it or `structure.js`.
 
 ## Reading the visualization
 
@@ -201,7 +193,7 @@ dune-ornithopter-drive/
     ├── pilot-search.test.mjs        # Dense tip-speed checks, smooth blade motion, bounded cache
     ├── force-direction.test.mjs     # Unchanged legacy model checks
     ├── pilot-controls.test.mjs      # Pilot inputs, output readouts, override, tooltip, stow UI
-    ├── jet-wing.test.mjs            # Jet-wing force balance, vents, tail, embedded copy
+    ├── jet-wing.test.mjs            # Jet-wing page: force balance, vents, tail
     ├── pilot-flight.test.mjs        # Weight, drag and jet balance, smooth speed
     ├── pilot-worker.test.mjs        # Shared worker/fallback kernel, cancellation, disposal
     ├── preserved-animation.test.mjs # Byte-for-byte checks against committed motion code

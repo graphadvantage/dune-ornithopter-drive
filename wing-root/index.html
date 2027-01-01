@@ -31,15 +31,16 @@
       <h2>A continuous blade.<br>An articulated root.</h2>
       <p class="intro">Reconstructed from the supplied root, wing and tip references.</p>
       <dl class="dimensions"><div><dt>Root to tip</dt><dd>10.00 <small>m</small></dd></div><div><dt>Main chord</dt><dd>0.40 <small>m</small></dd></div><div><dt>Tip chord</dt><dd>0.20 <small>m</small></dd></div></dl>
+      <dl class="area-summary" title="The fold pin stands clear of the ball that the drive turns. Root to tip is measured from the pin."><dt>Ball centre to fold pin</dt><dd>0.74 <small>m</small></dd></dl>
       <dl class="area-summary" title="Measured carbon blade length from 1.06m outboard of the root pivot to the 10.00m tip, including overlap with the metal root arm."><dt>Carbon-fiber length</dt><dd><span id="carbon-length">—</span> <small>m</small></dd></dl>
       <dl class="area-summary" title="Blade and outer-rail planform area. Open slot and mechanical root attachment excluded."><dt>Wing area</dt><dd><span id="wing-area">—</span> <small>m²</small></dd></dl>
       <section class="articulation">
         <div class="section-title"><h3>Root articulation</h3><span id="pose-state">DEPLOYED</span></div>
-        <label class="slider-label" for="fold"><span>Stow / unstow</span><output id="fold-value" for="fold">0°</output></label>
-        <input id="fold" type="range" min="0" max="90" step="0.1" value="0">
-        <div class="range-endpoints"><span>0° · Deployed</span><span>90° · Stowed</span></div>
+        <label class="slider-label" for="fold"><span>Stow / unstow</span><output id="fold-value" for="fold">Joint 0° · Ball 0°</output></label>
+        <input id="fold" type="range" min="0" max="100" step="0.1" value="0">
+        <div class="range-endpoints"><span>Deployed</span><span>Stowed</span></div>
         <button id="fold-action" class="primary-button"><svg viewBox="0 0 24 24"><path d="m5 16 7-8 7 8M5 8v8h14V8"/></svg><span>Stow wing</span><span class="button-meta">3 SEC</span></button>
-        <p class="control-note">Hold any intermediate angle to inspect a partial fold.</p>
+        <p class="control-note">The joint folds the wing aft, then the ball rolls to tip the joint down and the trailing edge up. Stop anywhere to inspect it.</p>
       </section>
       <section class="articulation">
         <div class="section-title"><h3>Tip vents</h3><span id="vent-state">STRAIGHT AFT</span></div>

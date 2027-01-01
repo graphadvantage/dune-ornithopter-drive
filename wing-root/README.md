@@ -2,13 +2,14 @@
 
 Open **http://127.0.0.1:8000/wing-root/** using the repository's existing `python3 -m http.server 8000 --bind 127.0.0.1` server. No build, external requests, or package installation is required. This directory is independent of the simulator; the root `index.html` and all existing model code are unchanged.
 
-The model represents a single 10m wing and its root attachment. One **0–90° stow/unstow slider** rotates the complete wing around the vertical pin between the two clevis cheeks. Intermediate angles remain where set, for inspecting partially folded configurations. The Stow/Unstow button demonstrates the same motion over three seconds. This is a geometry demonstration, with no flight dynamics or aerodynamic calculation.
+The model represents a single 10m wing and its root attachment. One **stow/unstow slider** rotates the complete wing around the vertical pin between the two clevis cheeks. At 90° of fold the ball then rolls 50° about the fore-aft axis, tipping the joint down and the trailing edge up. Past about 55° the cowl would meet the simulator's drive rollers. The wing has no feather pivot of its own: in flight the ball feathers it. Intermediate angles remain where set, for inspecting partially folded configurations. The Stow/Unstow button demonstrates the same motion over three seconds. This is a geometry demonstration, with no flight dynamics or aerodynamic calculation.
 
 OrbitControls: drag to rotate, Shift + drag or right-drag to pan, wheel to zoom; touch uses one finger to orbit and two to pan/pinch. Camera buttons show the complete wing, root, joint, wingtip, or top view. Folding does not reset the camera. **Fit** frames the current complete model. Material, clay, X-ray, edge, grid, and annotation controls support visual inspection.
 
 ## Geometry matched to the references
 
-- Hollow flared socket, mouth lip, rear flange and rounded axial recesses.
+- Drive ball (0.323m radius) inside a cowl whose shape is measured from the rotor in `../meshes`: a 0.40m-radius dome that runs into a straight cone, with a mouth lip and rounded axial recesses. Ball, cowl and clevis move together; the fold pin is **0.74m** from the ball's centre, clear of the cowl.
+- The cowl's rear section is a separate cover. The jet-wing simulator takes it off, because its drive rollers sit where the cover would be.
 - Upper/lower clevis cheeks with real lightening openings; central hinge pin, thrust washers, and moving tongue. Separate hollow, rounded upper and lower shroud covers conceal the cheeks and pin caps, leaving the middle side gap open for articulation, as in `wing-root-closeup.png`.
 - Narrow, bevelled root arm with layered caps, recessed side reinforcement and 72 transverse ribs.
 - Straight main leading edge, long root-to-blade flare, slightly cambered carbon shell and transverse panel seams.
@@ -24,7 +25,7 @@ Material labels follow the requested construction: **wing mount, wing root and j
 
 ## Blade structure and simulator properties
 
-`structure.js` holds the blade's thickness, airfoil, layup and materials. It has no dependencies, so the simulator can import `wingProperties()` and `sectionAt(x)` alongside the mesh. Span, chord, area and slot are unchanged.
+`structure.js` holds the blade's thickness, airfoil, layup and materials. It has no dependencies, so the jet-wing simulator can import `wingProperties()` and `sectionAt(x)` alongside the mesh. Span, chord, area and slot are unchanged.
 
 - **Thickness:** 92mm inside the arm, 112mm where the blade leaves it, 122mm at 2.6m, 92mm at 5m and 18mm at the tip. It was 26–32mm.
 - **Airfoil:** elliptic nose, flat top from 20% to 52% chord, thin tail. The flat top keeps the spar caps at full depth.
@@ -41,7 +42,7 @@ Peak air load, 2,420kg per wing from the simulator's full climb, uses at most 93
 
 ## Bleed air and pivoting tip vents
 
-Two turbofans supply compressor bleed air, cooled by fan air in a heat exchanger. Fan air alone would be cooler but, at about 1.6–4bar, could push only about 15–87kg of thrust per wing through this duct. The bleed air runs through the mount, fold joint, root arm and spar to two vents in the tip cutout. Titanium is assumed throughout.
+Two turbofans supply compressor bleed air, cooled by fan air in a heat exchanger. Fan air alone would be cooler but, at about 1.6–4bar, could push only about 15–87kg of thrust per wing through this duct. The bleed air enters at the back of the ball and runs through the ball, fold joint, root arm and spar to two vents in the tip cutout. Titanium is assumed throughout.
 
 - **Vents:** one along each straight run of the cutout, 6.17–8.48m and 8.52–9.94m, parallel to its edge. Each is a tube recessed in a cove in the blade edge. The blade tail is thickened there, without changing its chord. Both turn together, 80° up or down from straight aft. The cutout and outer rail remain open.
 - **Shut-off valve:** the fold pin swells into a fixed barrel with a 60 × 56mm window, inside the moving eye. Folding turns the eye's solid wall across the window. The path narrows steadily and is shut from about 62° of fold, so a stowed wing is always shut off.
@@ -50,7 +51,7 @@ Two turbofans supply compressor bleed air, cooled by fan air in a heat exchanger
 
 The page has an exhaust direction control, a valve readout and animated streamlines. Negative angles point the exhaust down, which pushes the tip up. Streamline curvature, colour and length are illustrative. X-ray shows the duct in orange, turning grey past the joint when the valve shuts.
 
-A rough estimate for 275kg of thrust per wing is 4.4kg/s of air supplied at about 11bar and 180°C. That is about 35kg/s for eight wings. Not analysed: pin and eye strength with the larger bore, heat next to the carbon caps, seals, vent actuator loads, blade twist from the vents, and exhaust striking the outer rail when pointed nearly straight aft.
+A rough estimate for 275kg of thrust per wing is 4.4kg/s of air supplied at about 11bar and 180°C. That is about 35kg/s for eight wings. Not modelled: the flexible feed needed behind the moving ball. Not analysed: pin and eye strength with the larger bore, heat next to the carbon caps, seals, vent actuator loads, blade twist from the vents, and exhaust striking the outer rail when pointed nearly straight aft.
 
 ## Image review
 
@@ -83,11 +84,9 @@ The shortened names above follow the common `ornithopter-futuristic-helicopter-w
 
 - `model.js`: isolated, metre-scaled geometry and root pivot hierarchy.
 - `structure.js`: blade sections, materials, bleed duct, valve and vent sizes, load check and simulator properties.
-- `jet-wing.js`: jet-wing flight model used by the simulator.
-- `embed.mjs`: copies `structure.js` and `jet-wing.js` into the simulator's single-file page. Run `node wing-root/embed.mjs` after editing either one.
 - `viewer.js`: scene, lighting, OrbitControls, camera presets, folding control and reference viewer.
 - `index.html`, `styles.css`: standalone responsive interface.
 - `vendor/`: local Three.js r161 and the same MIT-licensed OrbitControls used by the main app, copied without modifying the originals.
 - `check.mjs`: geometry checks using actual Three.js, without a browser.
 
-Run `node wing-root/check.mjs` to check finite geometry, exact span/chord dimensions, the open tip slot and solid rail, 19 folding positions, wing-to-socket clearance, spar and arm fit, peak air-load margin, bleed duct fit, valve closure, vent alignment and clearance, and restoration of original materials.
+Run `node wing-root/check.mjs` to check finite geometry, exact span/chord dimensions, the open tip slot and solid rail, 19 folding positions, cowl shape and ball fit, wing-to-cowl clearance, spar and arm fit, peak air-load margin, bleed duct fit, valve closure, vent alignment and clearance, and restoration of original materials.

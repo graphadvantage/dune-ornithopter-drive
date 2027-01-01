@@ -1,11 +1,11 @@
 import * as THREE from './vendor/three.module.js';
-import { bladeHalf, bladeOffset, bladeStation, bladeThickness, bleedDuct, bleedOpening, bleedSection, bleedValve, coveRadius,
-  layup, slot as cutout, ventAxisZ, ventLimitDeg, ventLip, ventRadius, ventThroat, vents } from './structure.js';
+import { bladeHalf, bladeOffset, bladeStation, bladeThickness, bleedDuct, bleedOpening, bleedSection, bleedValve, coveRadius, cowlOuter,
+  layup, rootMount, slot as cutout, ventAxisZ, ventLimitDeg, ventLip, ventRadius, ventThroat, vents } from './structure.js';
 export { bladeStation };
 
 // Metres, Y up, X spanwise, +Z aft. This file has no simulation dependencies.
 export const dimensions = Object.freeze({ span: 10, chord: 0.4, tipChord: 0.2,
-  featherAxisX: 0.32, socketDiameter: 0.8, pinDiameter: 0.064,
+  pinReach: rootMount.pinReach, pinDiameter: 0.064,
   slotStart: 6.14, slotEnd: 9.965, rootArmEnd: 1.65 });
 
 
@@ -171,7 +171,7 @@ function capsuleHole(x0, x1, z, radius) {
 // forward nose encloses the pin cap without closing the central articulation gap.
 function clevisShroudGeometry() {
   const radius = .145, noseX = .07, baseY = .054, crown = .118, wall = .006;
-  const sections = [-.53,-.48,-.4,-.3,-.2,-.1,0,.07];
+  const sections = [-.372,-.34,-.3,-.2,-.1,0,.07];
   for(let i=1;i<=24;i++)sections.push(noseX+radius*Math.sin(i/24*Math.PI/2));
   const positions=[],indices=[],steps=40,ring=2*(steps+1);
   sections.forEach((x,station)=>{
@@ -247,37 +247,48 @@ export function createWingAssembly() {
   }
   function exploded(part, direction) { explodeParts.push({part,base:part.position.clone(),direction:new THREE.Vector3(...direction)}); }
 
-  // The broad backing flange and hollow flared socket are separate from the clevis.
-  const socket = new THREE.Group(); socket.name = 'Flared root socket'; group.add(socket);
-  const profile = [[0.325,-1.075],[0.365,-1.035],[0.4,-.89],[0.397,-.77],[0.363,-.63],
-    [0.302,-.48],[0.224,-.31],[0.198,-.25],[0.181,-.25],[0.207,-.31],[0.285,-.48],
-    [0.345,-.63],[0.379,-.77],[0.382,-.89],[0.347,-1.025],[0.325,-1.057],[0.325,-1.075]];
-  const bell = new THREE.LatheGeometry(profile.map(([r,x])=>new THREE.Vector2(r,x)),128);bell.rotateZ(-Math.PI/2);
-  mesh(socket,'Hollow machined socket shell',bell,material.shell);
-  ring(socket,'Rear mounting flange',.405,.29,.045,[-1.035,0,0],'x',material.edge);
-  ring(socket,'Socket mouth lip',.199,.18,.018,[-.253,0,0],'x',material.titanium);
-  ring(socket,'Rear seal',.377,.36,.014,[-1.013,0,0],'x',material.rubber);
-  cylinder(socket,'Inboard attachment hub',.29,.105,[-1.08,0,0],'x',material.arm,64);
-  for(let i=0;i<12;i++){const a=i/12*Math.PI*2;bolt(socket,[-1.14,.335*Math.cos(a),.335*Math.sin(a)],'x',.012);}
-  // The long rounded recesses seen on each face of the reference shroud.
+  // The ball that the drive rollers turn. Everything else here rides on it.
+  const {ballRadius,pinReach,cowlRadius,coneFrom,splitAt,mouthAt,mouthRadius}=rootMount, ballX=x=>x-pinReach;
+  const ball = new THREE.Group(); ball.name = 'Drive ball'; group.add(ball);
+  mesh(ball,'Ball joint sphere',new THREE.SphereGeometry(ballRadius,64,48),material.arm).position.x=ballX(0);
+  exploded(ball,[-.62,0,0]);
+  // Hollow cowl over the ball: a dome that runs into a cone. The front part is
+  // seated on the ball; the rear cover can be taken off to show the drive.
+  const socket = new THREE.Group(); socket.name = 'Flared root cowl'; group.add(socket);
+  const cover = new THREE.Group(); cover.name = 'Cowl rear cover'; socket.add(cover);
+  const wall=.015, shell=(parent,name,from,to,steps)=>{
+    const at=Array.from({length:steps+1},(_,i)=>from+(to-from)*i/steps);
+    const outer=at.map(x=>[cowlOuter(x),x]), inner=at.map(x=>[Math.max(.001,cowlOuter(x)-wall*(x<0?cowlRadius/Math.max(.05,cowlOuter(x)):1.16)),x]).reverse();
+    const g=new THREE.LatheGeometry([...outer,...inner,outer[0]].map(([r,x])=>new THREE.Vector2(r,ballX(x))),128);g.rotateZ(-Math.PI/2);
+    return mesh(parent,name,g,material.shell);};
+  shell(socket,'Cowl cone',splitAt,mouthAt,1);
+  shell(cover,'Cowl cover cone',coneFrom,splitAt-.001,1);
+  // Dome, thickness measured along the radius, open at the back for the bleed feed.
+  const domeEnd=Math.acos(coneFrom/cowlRadius), domeStart=Math.PI-.16, domeArc=r=>Array.from({length:49},(_,i)=>{const a=domeStart+(domeEnd-domeStart)*i/48;return[r*Math.sin(a),r*Math.cos(a)];});
+  const dome=new THREE.LatheGeometry([...domeArc(cowlRadius),...domeArc(cowlRadius-wall).reverse(),domeArc(cowlRadius)[0]].map(([r,x])=>new THREE.Vector2(r,ballX(x))),128);dome.rotateZ(-Math.PI/2);
+  mesh(cover,'Cowl dome',dome,material.arm);
+  ring(cover,'Cowl rim band',cowlOuter(coneFrom)+.003,cowlOuter(coneFrom)-.012,.012,[ballX(coneFrom),0,0],'x',material.edge);
+  ring(socket,'Cowl seat on the ball',cowlOuter(splitAt+.018)-.014,Math.sqrt(ballRadius**2-(splitAt+.018)**2)-.002,.012,[ballX(splitAt+.012),0,0],'x',material.arm);
+  ring(socket,'Cowl mouth lip',mouthRadius+.002,mouthRadius-.017,.014,[ballX(mouthAt-.004),0,0],'x',material.titanium);
+  // The long rounded recesses seen on each face of the reference cowl.
   for (let i=0;i<4;i++) {
-    const a=i*Math.PI/2+Math.PI/4, a0=new THREE.Vector3(-.81,.395*Math.cos(a),.395*Math.sin(a));
-    const a1=new THREE.Vector3(-.39,.255*Math.cos(a),.255*Math.sin(a));
+    const a=i*Math.PI/2+Math.PI/4, on=x=>new THREE.Vector3(ballX(x),cowlOuter(x)*Math.cos(a),cowlOuter(x)*Math.sin(a));
+    const a0=on(splitAt+.02), a1=on(mouthAt-.035);
     const center=a0.clone().add(a1).multiplyScalar(.5), direction=a1.clone().sub(a0);
-    const slot=mesh(socket,'Axial socket ventilation recess',new THREE.CapsuleGeometry(.007,direction.length()-.014,4,8),material.recess);
+    const slot=mesh(socket,'Axial cowl recess',new THREE.CapsuleGeometry(.0045,direction.length()-.009,4,8),material.recess);
     slot.position.copy(center);slot.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction.normalize());
     const rail=slot.clone();rail.geometry=slot.geometry.clone();rail.material=material.titanium;
-    rail.scale.set(1.3,1.01,1.3);rail.position.addScaledVector(new THREE.Vector3(0,Math.cos(a),Math.sin(a)),-.0025);
+    rail.scale.set(1.35,1.02,1.35);rail.position.addScaledVector(new THREE.Vector3(0,Math.cos(a),Math.sin(a)),-.0022);
     rail.userData.originalMaterial=material.titanium;socket.add(rail);parts.push(rail);
   }
-  exploded(socket,[-.62,0,0]);
-  const fixed = new THREE.Group(); fixed.name='Fixed root clevis';group.add(fixed);
-  cylinder(fixed,'Drive trunnion',.112,.52,[-.53,0,0],'x',material.arm,64);
-  ring(fixed,'Trunnion retaining ring',.12,.107,.025,[-.38,0,0],'x',material.bronze);
-  const cheek=[[-.42,-.102],[-.12,-.125],[.045,-.125],[.133,-.073],[.15,0],[.133,.073],[.045,.125],[-.42,.102]];
-  const relief=capsuleHole(-.32,-.13,0,.025);
+  exploded(socket,[-.31,0,0]);
+  const fixed = new THREE.Group(); fixed.name='Root clevis on the ball';group.add(fixed);
+  cylinder(fixed,'Clevis trunnion',.112,.1,[-.315,0,0],'x',material.arm,64);
+  ring(fixed,'Trunnion retaining ring',.12,.107,.02,[-.285,0,0],'x',material.bronze);
+  const cheek=[[-.35,-.108],[-.12,-.125],[.045,-.125],[.133,-.073],[.15,0],[.133,.073],[.045,.125],[-.35,.108]];
+  const relief=capsuleHole(-.28,-.13,0,.025);
   mesh(fixed,'Upper clevis cheek',plateGeometry(cheek,.037,.093,.008,[relief]),material.arm);
-  mesh(fixed,'Lower clevis cheek',plateGeometry(cheek,.037,-.057,.008,[capsuleHole(-.32,-.13,0,.025)]),material.arm);
+  mesh(fixed,'Lower clevis cheek',plateGeometry(cheek,.037,-.057,.008,[capsuleHole(-.28,-.13,0,.025)]),material.arm);
   for(const y of [-.098,.098]){ring(fixed,'Pin thrust washer',.051,.032,.009,[0,y,0],'y',material.bronze);}
   const pin = new THREE.Group();pin.name='Vertical folding pin';group.add(pin);
   // The pin swells into a ported barrel between the cheeks. It stays with the
@@ -290,9 +301,9 @@ export function createWingAssembly() {
   cylinder(pin,'Upper pin cap',.043,.016,[0,.131,0],'y',material.arm,48);
   cylinder(pin,'Lower pin cap',.041,.014,[0,-.131,0],'y',material.arm,48);
   bolt(pin,[0,.142,0],'y',.017);exploded(pin,[0,.36,0]);
-  for(const x of [-.34,-.20])for(const z of [-.068,.068])bolt(fixed,[x,.103,z],'y',.008);
+  for(const x of [-.30,-.20])for(const z of [-.068,.068])bolt(fixed,[x,.103,z],'y',.008);
   // The reference has curved covers above AND below the exposed clevis, rather
-  // than bare cheek plates. They stay on the fixed root; the tongue folds in
+  // than bare cheek plates. They stay with the clevis; the tongue folds in
   // the open band between them.
   const coverGeometry=clevisShroudGeometry();
   mesh(fixed,'Upper clevis shroud cover',coverGeometry,material.arm);
@@ -300,7 +311,7 @@ export function createWingAssembly() {
   lowerCover.scale.y=-1;
   const foldPivot = new THREE.Group();foldPivot.name='Fold axis — vertical pin';group.add(foldPivot);
   // The moving eye: upper and lower plates and two side walls around the bleed
-  // channel. It ends at the feather bearing instead of running through it.
+  // channel. It runs into the root tongue.
   const eye=valve.eyeRadius,bore=valve.barrelRadius+.0015,neck=.072,join=Math.asin(neck/eye),end=.215;
   const eyePlate=()=>{const hole=new THREE.Path();hole.absarc(0,0,bore,0,Math.PI*2,true);
     return plateGeometry([...arc(eye,join,Math.PI*2-join,48),[end,-.076],[end,.076]],.008,0,0,[hole]);};
@@ -309,19 +320,16 @@ export function createWingAssembly() {
   for(const side of [1,-1])mesh(foldPivot,'Bleed valve eye wall',plateGeometry([...arc(eye,side*(Math.PI-channelOut),side*join),[end,side*.076],[end,side*valve.halfWidth],
     ...arc(bore,side*channelIn,side*(Math.PI-channelIn))],valve.halfHeight*2,valve.halfHeight,0),material.shell);
   for(const side of [1,-1])ring(pin,'Bleed valve face seal',bore,valve.barrelRadius-.004,.0015,[0,side*.0355,0],'y',material.bronze);
-  // Bleed duct on the fixed side, from the hub through the trunnion to the eye.
+  // Bleed duct on the ball side: in at the back, through the ball and trunnion to the eye.
   const box4={halfWidth:valve.halfWidth,halfHeight:valve.halfHeight,centreZ:0,centreY:0,power:8},round={halfWidth:.032,halfHeight:.032,centreZ:0,centreY:0,power:2};
   const bleedParts=[];
   const duct=(parent,name,rows)=>{const m=mesh(parent,name,surface(rows),material.bleed);bleedParts.push(m);return m;};
-  duct(fixed,'Bleed duct, mount side',[ductRow(-1.16,round),ductRow(-.34,round),ductRow(-.24,box4),ductRow(z=>-Math.sqrt(Math.max(0,(eye+.0015)**2-z*z)),box4)]);
-  ring(fixed,'Bleed inlet flange',.05,.0322,.012,[-1.155,0,0],'x',material.bronze);
+  duct(fixed,'Bleed duct, mount side',[ductRow(ballX(-cowlRadius),round),ductRow(-.34,round),ductRow(-.24,box4),ductRow(z=>-Math.sqrt(Math.max(0,(eye+.0015)**2-z*z)),box4)]);
+  ring(fixed,'Bleed inlet flange',.05,.0322,.012,[ballX(-cowlRadius+.006),0,0],'x',material.bronze);
   duct(foldPivot,'Bleed duct, moving eye',[ductRow(z=>Math.sqrt(Math.max(0,eye**2-z*z)),{...box4,halfWidth:.0295,halfHeight:.0275}),ductRow(.17,{...box4,halfWidth:.0295,halfHeight:.0275}),ductRow(bleedDuct.from-.002,round)]);
-  const featherPivot = new THREE.Group();featherPivot.name='Blade feather axis';featherPivot.position.x=dimensions.featherAxisX;foldPivot.add(featherPivot);
-  const wing = new THREE.Group();wing.name='Ten metre wing';wing.position.x=-dimensions.featherAxisX;featherPivot.add(wing);
-  ring(foldPivot,'Feather bearing outer housing',.085,.066,.136,[.285,0,0],'x',material.arm);
-  ring(wing,'Feather bearing rotating sleeve',.066,.045,.15,[.295,0,0],'x',material.titanium);
-  ring(wing,'Bearing dust seal',.071,.062,.013,[.359,0,0],'x',material.rubber);
-  for(let i=0;i<6;i++){const a=i/6*Math.PI*2;bolt(foldPivot,[.36,.076*Math.cos(a),.076*Math.sin(a)],'x',.006);}
+  const wing = new THREE.Group();wing.name='Ten metre wing';foldPivot.add(wing);
+  // Solid tongue from the eye to the arm: the wing turns only at the pin and the ball.
+  mesh(foldPivot,'Root tongue',plateGeometry([[.212,-.072],[.37,-.08],[.37,.08],[.212,.072]],.086,.043,.004),material.arm);
 
   // Reference root arm: bevelled overlapping cheeks, undercut side rail, fine transverse ribs.
   const rootArm = new THREE.Group();rootArm.name='Ribbed tapered root arm';wing.add(rootArm);
@@ -356,7 +364,6 @@ export function createWingAssembly() {
   // the cove that holds each vent.
   const ductStations=[.235,.27,.32,.42,.7,.95,1.0,1.04,1.08,1.2,1.3,1.4,1.5,1.6,1.7,1.75,1.85,2,2.1,2.6,3.2,4,5,6,6.3,7,7.6,8.1,8.5,8.9,9.3,9.6];
   duct(wing,'Bleed duct, arm and spar',ductStations.map(x=>ductRow(x,bleedSection(x))));
-  ring(wing,'Bleed rotary seal',.0445,.0322,.02,[.25,0,0],'x',material.bronze);
   const coveX=[cutout.start+.001,8.5,cutout.end-.001];
   mesh(wing,'Vent cove',surface(coveX.map(x=>{
     const r=coveRadius(x),edge=bladeStation(x).trailing,axis=ventAxisZ(x),from=Math.acos((edge-axis)/r),row=[[x,ventLip(x),edge]];
@@ -425,12 +432,14 @@ export function createWingAssembly() {
   function updateExhaust(seconds=0){exhaust.userData.update(THREE.MathUtils.degToRad(ventDeg),opening,seconds);}
   function setExhaust(show){exhaust.userData.shown=show;updateExhaust();}
   function setMaterial(next){mode=next;for(const part of parts){part.material=mode==='clay'?clay:mode==='xray'?xray:part.userData.originalMaterial;part.castShadow=mode!=='xray';}outline.visible=mode!=='xray';paintBleed();}
-  function setPose(fold,feather,explode=0){opening=bleedOpening(fold);paintBleed();updateExhaust();foldPivot.rotation.y=-THREE.MathUtils.degToRad(fold);featherPivot.rotation.x=-THREE.MathUtils.degToRad(feather);
+  function setPose(fold,explode=0){opening=bleedOpening(fold);paintBleed();updateExhaust();foldPivot.rotation.y=-THREE.MathUtils.degToRad(fold);
     for(const {part,base,direction}of explodeParts)part.position.copy(base).addScaledVector(direction,explode);group.updateMatrixWorld(true);}
+  // Turns the whole assembly about the ball's centre, outboard end down.
+  function setBall(degrees){const a=THREE.MathUtils.degToRad(degrees);group.rotation.z=-a;group.position.set(pinReach*(Math.cos(a)-1),-pinReach*Math.sin(a),0);group.updateMatrixWorld(true);}
   function setEdges(show){for(const edge of edgeObjects)edge.visible=show;}
-  const anchors={socket:{parent:socket,point:new THREE.Vector3(-.64,.25,.22)},pin:{parent:pin,point:new THREE.Vector3(0,.14,0)},
+  const anchors={ball:{parent:ball,point:new THREE.Vector3(ballX(-.05),.26,.299)},socket:{parent:socket,point:new THREE.Vector3(ballX(.3),.19,.2)},pin:{parent:pin,point:new THREE.Vector3(0,.14,0)},
     arm:{parent:wing,point:new THREE.Vector3(1.02,.055,.03)},slot:{parent:wing,point:new THREE.Vector3(9.05,.005,bladeStation(9.05).fullTrailing-.028)},
     vent:{parent:wing,point:new THREE.Vector3(8.9,.006,ventAxisZ(8.9))},innerVent:{parent:wing,point:new THREE.Vector3(8.2,.006,ventAxisZ(8.2))},
     valve:{parent:pin,point:new THREE.Vector3(0,0,.058)},tip:{parent:wing,point:new THREE.Vector3(9.99,.006,.04)},blade:{parent:wing,point:new THREE.Vector3(4.5,.015,.05)}};
-  setPose(0,0);return{group,foldPivot,featherPivot,wing,parts,ventPivots,exhaust,setVent,setExhaust,updateExhaust,get bleed(){return opening;},get vent(){return ventDeg;},anchors,setPose,setMaterial,setEdges,dimensions,area};
+  setPose(0);return{group,foldPivot,wing,parts,ventPivots,exhaust,setVent,setExhaust,updateExhaust,get bleed(){return opening;},get vent(){return ventDeg;},anchors,setPose,setBall,setMaterial,setEdges,dimensions,area};
 }
