@@ -1,0 +1,17 @@
+{
+  "wings": 8,
+  "bodyLength": 16.430226782794872,
+  "carbonLength": 8.94,
+  "hingeToTip": 10,
+  "totalWingArea": 25.3019992278363,
+  "batchesPerWing": 18,
+  "clearance": {
+    "status": "overlap",
+    "firstOverlap": {
+      "progress": 0.494,
+      "label": "Starboard lower forward / Starboard lower aft",
+      "a": "Carbon blade shell with open outer trailing edge",
+      "b": "Lower root cap"
+    }
+  }
+}
