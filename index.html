@@ -3023,9 +3023,9 @@ const wingMassModel = Object.freeze({
 });
 // Vehicle carried by the wings. Weight is shared equally and scaled by wing
 // area, so shorter wings stand for a proportionally lighter vehicle. Jets tilt
-// between lift and forward thrust, and JATO boosters add lift around hover. Thrust
-// figures and the jets' drag share and tilt limit are design assumptions.
-const vehicleModel = Object.freeze({ wings: 8, emptyKg: 5500, maxTakeoffKg: 8500, jetThrustKg: 2100, jetDragShare: 0.8, maxJetTiltDeg: 70, jatoThrustKg: 1500, wingLengthMeters: 10 });
+// between lift and forward thrust; they are turbine engines, so thrust is continuous.
+// Their size and the jets' drag share and tilt limit are design assumptions.
+const vehicleModel = Object.freeze({ wings: 8, emptyKg: 5500, maxTakeoffKg: 8500, jetThrustKg: 3600, jetDragShare: 0.8, maxJetTiltDeg: 70, wingLengthMeters: 10 });
 const computeWingMassProperties = (lengthMeters, pivotOffsetMeters) => {
   const w = wingMassModel, p = wingPlanform, stations = 60, dx = lengthMeters / stations;
   let massKg = 0, inertiaKgM2 = 0;
@@ -3156,7 +3156,7 @@ function Widget() {
     else {
       setForwardCommand(0); setClimbCommand(0); setFrequencyOverride(null);
       setFlight(previous => ({ ...previous, frequencyHz: 8, forwardSpeedMps: 0, climbSpeedMps: 0, patternScale: 1, bladeAngleDeg: 45, directionalThrustGrams: 0,
-        jetTiltDeg: 0, jatoKg: vehicleModel.jatoThrustKg, solved: undefined }));
+        jetTiltDeg: 0, solved: undefined }));
     }
     sceneObjectsRef.current.beginWingTransition?.(next);
   };
@@ -3968,19 +3968,14 @@ function Widget() {
       const forwardGrams = wantedGrams / Math.pow(1 + Math.pow(wantedGrams / maxForwardGrams, 6), 1 / 6);
       return { forwardGrams, upGrams: Math.sqrt(Math.max(0, thrustGrams * thrustGrams - forwardGrams * forwardGrams)) };
     };
-    // JATO boosters push straight up in hover and climb, then hand their load to
-    // the wings as forward speed or descent builds. Burn time is not modeled.
-    const computeJatoKg = (vx, vz) => vehicleModel.jatoThrustKg
-      / ((1 + Math.pow(vx / 20, 4)) * (1 + Math.pow(Math.min(0, vz) / 8, 4)));
-    const hoverAssistKg = vehicleModel.jetThrustKg + vehicleModel.jatoThrustKg;
     // Reaction each wing must impart to the air: down to carry what the jets do
     // not, plus any resistance beyond them. Below a wingLoad of 1 the wings give
     // up part of their hover load, so the vehicle is only partly supported.
     const computeRequiredReaction = (vx, vz, wingLengthMeters, wingLoad = 1) => {
       const drag = computeThrustLimitEnvelope(vx, vz, 8, wingLengthMeters, Infinity);
       const jets = computeJetAssist(vx, vz, wingLengthMeters);
-      const heldKg = hoverAssistKg + wingLoad * (vehicleModel.maxTakeoffKg - hoverAssistKg);
-      return { yGrams: drag.thrustYGrams + jets.upGrams - wingShareGrams(heldKg - computeJatoKg(vx, vz), wingLengthMeters),
+      const heldKg = vehicleModel.jetThrustKg + wingLoad * (vehicleModel.maxTakeoffKg - vehicleModel.jetThrustKg);
+      return { yGrams: drag.thrustYGrams + jets.upGrams - wingShareGrams(heldKg, wingLengthMeters),
         zGrams: drag.thrustZGrams - jets.forwardGrams };
     };
     const aeroelasticCycleCache = new Map();
@@ -4649,7 +4644,7 @@ function Widget() {
     function* computePilotControls(forward, climb, manualFrequency, length, tipLimit) {
       const manual = Number.isFinite(manualFrequency), norm = Math.hypot(forward, climb), demand = Math.min(1, norm);
       const stopped = { frequencyHz: 0, forwardSpeedMps: 0, climbSpeedMps: 0, peakTipSpeedMps: 0, patternScale: 1, bladeAngleDeg: 45,
-        loadFraction: hoverAssistKg / vehicleModel.maxTakeoffKg, jetTiltDeg: 0, jatoKg: vehicleModel.jatoThrustKg, liftGrams: 0, directionalThrustGrams: 0, actuatorPowerWatts: 0, topSpeedMps: 0, validated: true };
+        loadFraction: vehicleModel.jetThrustKg / vehicleModel.maxTakeoffKg, jetTiltDeg: 0, liftGrams: 0, directionalThrustGrams: 0, actuatorPowerWatts: 0, topSpeedMps: 0, validated: true };
       if (manual ? manualFrequency <= 0 : tipLimit <= 0) return stopped;
       const dirForward = norm > 0 ? forward / norm : 0, dirClimb = norm > 0 ? climb / norm : 0;
       const limit = manual ? 340 : tipLimit;
@@ -4692,13 +4687,13 @@ function Widget() {
       if (!point) return manual ? { ...stopped, frequencyHz: manualFrequency, validated: false } : stopped;
       const { frequencyHz, patternScale, bladeAngleDeg, liftGrams, actuatorPowerWatts, inertialPowerWatts, peakTipSpeedMps,
         forwardSpeedMps, climbSpeedMps } = point;
-      const jets = computeJetAssist(forwardSpeedMps, climbSpeedMps, length), assistShare = hoverAssistKg / vehicleModel.maxTakeoffKg;
+      const jets = computeJetAssist(forwardSpeedMps, climbSpeedMps, length), assistShare = vehicleModel.jetThrustKg / vehicleModel.maxTakeoffKg;
       return { frequencyHz, forwardSpeedMps, climbSpeedMps, peakTipSpeedMps, patternScale, bladeAngleDeg, liftGrams,
-        loadFraction: assistShare + load * (1 - assistShare), jatoKg: computeJatoKg(forwardSpeedMps, climbSpeedMps), jetTiltDeg: Math.atan2(jets.forwardGrams, jets.upGrams) * 180 / Math.PI,
+        loadFraction: assistShare + load * (1 - assistShare), jetTiltDeg: Math.atan2(jets.forwardGrams, jets.upGrams) * 180 / Math.PI,
         directionalThrustGrams: computePilotResistance(forwardSpeedMps, climbSpeedMps, length),
         actuatorPowerWatts, inertialPowerWatts, topSpeedMps, validated: true };
     }
-    const PILOT_CACHE_SCHEMA = 3;
+    const PILOT_CACHE_SCHEMA = 4;
     const pilotSolutionCache = new Map();
     const mirrorPilotPoint = (point, reverse) => reverse
       ? { ...point, forwardSpeedMps: point.forwardSpeedMps === 0 ? 0 : -point.forwardSpeedMps,
@@ -4737,7 +4732,6 @@ function Widget() {
         && (i[2] === null || within(i[2], 0, 60)) && config(i[3], i[4]) && value
         && within(value.frequencyHz, 0, 60) && within(value.patternScale, 1e-6, 1) && within(value.bladeAngleDeg, 0, 85)
         && within(value.forwardSpeedMps, 0, 160) && within(value.climbSpeedMps, -160, 160) && within(value.loadFraction, 0, 1) && within(value.jetTiltDeg, 0, 90)
-        && within(value.jatoKg, 0, vehicleModel.jatoThrustKg)
         && within(value.directionalThrustGrams, 0, 1e9) && within(value.actuatorPowerWatts, 0, 1e12)
         && within(value.peakTipSpeedMps, 0, i[2] === null ? i[4] : 1e5));
       return true;
@@ -4783,13 +4777,13 @@ function Widget() {
         smoothstep: (x, min, max) => { if (x <= min) return 0; if (x >= max) return 1; x = (x - min) / (max - min); return x * x * (3 - 2 * x); } } };
     };
     const createPilotSolverRunner = (publish, prewarm = true) => {
-      const functions = { computeWingAreaSquareMeters, computeThrustLimitEnvelope, wingShareGrams, computeJetAssist, computeJatoKg, computeRequiredReaction, computeKinematics,
+      const functions = { computeWingAreaSquareMeters, computeThrustLimitEnvelope, wingShareGrams, computeJetAssist, computeRequiredReaction, computeKinematics,
         computeWingTipAirspeed, createAeroelasticSystem, createAeroelasticStepper,
         getAeroelasticCycle, sampleAeroelasticCycle, evaluateSectionReaction, computeWingMassProperties, poseFrequency,
         samplePilotCycle, computePilotResistance, samplePilotPeak, trimPilotGait, getPilotLoadFraction, getPilotTopSpeed,
         warmPilotLimits, computePilotControls, mirrorPilotPoint, exportPilotCache, restorePilotCache, solvePilotControls };
       const cachePrefix = "dune-ornithopter-drive:power-curves:v1:";
-      const modelSource = JSON.stringify([wingPlanform, wingMassModel, vehicleModel, hoverAssistKg, forceReferenceWingAreaSquareMeters, baseWingLength, sceneUnitsPerMeter, wingSpanRootX])
+      const modelSource = JSON.stringify([wingPlanform, wingMassModel, vehicleModel, forceReferenceWingAreaSquareMeters, baseWingLength, sceneUnitsPerMeter, wingSpanRootX])
         + [createPilotMath, ...Object.values(functions)].map(fn => fn.toString()).join("\n");
       let signature = 2166136261;
       for (let i = 0; i < modelSource.length; i++) signature = Math.imul(signature ^ modelSource.charCodeAt(i), 16777619) >>> 0;
@@ -4846,13 +4840,13 @@ function Widget() {
       if (typeof Worker !== "undefined" && typeof Blob !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
         try {
           const source = `const THREE = (${createPilotMath.toString()})();
-const wingPlanform = ${JSON.stringify(wingPlanform)}, wingMassModel = ${JSON.stringify(wingMassModel)}, vehicleModel = ${JSON.stringify(vehicleModel)}, hoverAssistKg = ${hoverAssistKg}, forceReferenceWingAreaSquareMeters = ${forceReferenceWingAreaSquareMeters};
+const wingPlanform = ${JSON.stringify(wingPlanform)}, wingMassModel = ${JSON.stringify(wingMassModel)}, vehicleModel = ${JSON.stringify(vehicleModel)}, forceReferenceWingAreaSquareMeters = ${forceReferenceWingAreaSquareMeters};
 const baseWingLength = ${baseWingLength}, sceneUnitsPerMeter = ${sceneUnitsPerMeter}, wingSpanRootX = ${wingSpanRootX};
 const tempQuat = new THREE.Quaternion(), tempEuler = new THREE.Euler();
 const aeroelasticCycleCache = new Map();
 const zeroElasticState = { tipBendY: 0, tipSweepZ: 0, tipTwistRad: 0 };
 const pilotLoadCache = new Map(), pilotTopSpeedCache = new Map(), pilotSolutionCache = new Map();
-const PILOT_CACHE_SCHEMA = 3;
+const PILOT_CACHE_SCHEMA = 4;
 ${Object.entries(functions).map(([name, fn]) => `const ${name} = ${fn.toString()};`).join("\n")}
 let job = null, revision = 0, timer = null, inputs = null, warming = false;
 const beginWarm = () => {
@@ -5518,13 +5512,13 @@ self.onmessage = ({data}) => {
         })
       ] }),
       /* @__PURE__ */ jsxs("div", { className: "viewport-metrics", children: [
-      flight.jatoKg !== undefined && !isWingStowed && /* @__PURE__ */ jsxs("div", {
-        className: "viewport-metric viewport-jato",
-        title: `Booster lift, up to ${vehicleModel.jatoThrustKg} kg in hover and climb. It fades as the wings take over. Burn time is not modeled.`,
+      flight.jetTiltDeg !== undefined && !isWingStowed && /* @__PURE__ */ jsxs("div", {
+        className: "viewport-metric viewport-jet-lift",
+        title: `Upward part of ${vehicleModel.jetThrustKg} kg of continuous turbine thrust, for the full-size vehicle.`,
         children: [
-          /* @__PURE__ */ jsx("span", { className: "text-xs font-medium leading-tight", children: "JATO lift:" }),
+          /* @__PURE__ */ jsx("span", { className: "text-xs font-medium leading-tight", children: "Jet lift:" }),
           /* @__PURE__ */ jsx("span", { className: "viewport-metric-value text-xs leading-tight",
-            children: `${Math.round(flight.jatoKg)} kg` })
+            children: `${Math.round(vehicleModel.jetThrustKg * Math.cos(flight.jetTiltDeg * Math.PI / 180))} kg` })
         ]
       }),
       flight.jetTiltDeg !== undefined && !isWingStowed && /* @__PURE__ */ jsxs("div", {
@@ -5538,7 +5532,7 @@ self.onmessage = ({data}) => {
       }),
       flight.loadFraction !== undefined && !isWingStowed && /* @__PURE__ */ jsxs("div", {
         className: "viewport-metric viewport-weight",
-        title: `Share of the ${vehicleModel.maxTakeoffKg} kg takeoff weight held up by ${vehicleModel.wings} wings, the jets and JATO, scaled to this wing length.`,
+        title: `Share of the ${vehicleModel.maxTakeoffKg} kg takeoff weight held up by ${vehicleModel.wings} wings and the jets, scaled to this wing length.`,
         children: [
           /* @__PURE__ */ jsx("span", { className: "text-xs font-medium leading-tight", children: "Weight supported:" }),
           /* @__PURE__ */ jsx("span", {

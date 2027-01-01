@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>Wing / Root — geometry study</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main id="workspace">
+    <canvas id="viewport" aria-label="Interactive CAD model of a ten metre ornithopter wing, root clevis, folding joint and slotted wingtip"></canvas>
+    <header class="masthead">
+      <div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div><p class="eyebrow">ORNITHOPTER / DESIGN STUDIES</p><h1>Wing <span>/</span> Root</h1></div>
+      <span class="study-badge">WR–01</span>
+    </header>
+    <nav class="viewbar" aria-label="Camera views">
+      <button data-view="assembly">Whole wing</button>
+      <button data-view="root" class="selected" aria-pressed="true">Root</button>
+      <button data-view="joint">Joint</button>
+      <button data-view="tip">Wingtip</button>
+      <button data-view="vent">Vents</button>
+      <button data-view="top">Top</button>
+      <button id="fit" class="icon-button" title="Fit model" aria-label="Fit the whole model"><svg viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M8 8h8v8H8z"/></svg></button>
+    </nav>
+    <div id="view-caption"><span class="status-dot"></span><span id="view-name">ROOT CONNECTION</span><span class="caption-divider"></span><span>METRES · 1:1 MODEL</span></div>
+    <div id="annotations" aria-hidden="true"></div>
+    <aside class="inspector" aria-label="Wing study controls">
+      <div class="inspector-heading"><span class="eyebrow">ASSEMBLY 01</span><span class="live-badge">GEOMETRY STUDY</span></div>
+      <h2>A continuous blade.<br>An articulated root.</h2>
+      <p class="intro">Reconstructed from the supplied root, wing and tip references.</p>
+      <dl class="dimensions"><div><dt>Root to tip</dt><dd>10.00 <small>m</small></dd></div><div><dt>Main chord</dt><dd>0.40 <small>m</small></dd></div><div><dt>Tip chord</dt><dd>0.20 <small>m</small></dd></div></dl>
+      <dl class="area-summary" title="The fold pin stands clear of the ball that the drive turns. Root to tip is measured from the pin."><dt>Ball centre to fold pin</dt><dd>0.74 <small>m</small></dd></dl>
+      <dl class="area-summary" title="Measured carbon blade length from 1.06m outboard of the root pivot to the 10.00m tip, including overlap with the metal root arm."><dt>Carbon-fiber length</dt><dd><span id="carbon-length">—</span> <small>m</small></dd></dl>
+      <dl class="area-summary" title="Blade and outer-rail planform area. Open slot and mechanical root attachment excluded."><dt>Wing area</dt><dd><span id="wing-area">—</span> <small>m²</small></dd></dl>
+      <section class="articulation">
+        <div class="section-title"><h3>Root articulation</h3><span id="pose-state">DEPLOYED</span></div>
+        <label class="slider-label" for="fold"><span>Stow / unstow</span><output id="fold-value" for="fold">Joint 0° · Ball 0°</output></label>
+        <input id="fold" type="range" min="0" max="100" step="0.1" value="0">
+        <div class="range-endpoints"><span>Deployed</span><span>Stowed</span></div>
+        <button id="fold-action" class="primary-button"><svg viewBox="0 0 24 24"><path d="m5 16 7-8 7 8M5 8v8h14V8"/></svg><span>Stow wing</span><span class="button-meta">3 SEC</span></button>
+        <p class="control-note">The joint folds the wing aft, then the ball rolls to tip the joint down and the trailing edge up. Stop anywhere to inspect it.</p>
+      </section>
+      <section class="articulation">
+        <div class="section-title"><h3>Tip vents</h3><span id="vent-state">STRAIGHT AFT</span></div>
+        <label class="slider-label" for="vent"><span>Exhaust direction</span><output id="vent-value" for="vent">0°</output></label>
+        <input id="vent" type="range" min="-80" max="80" step="1" value="0" aria-describedby="vent-note">
+        <div class="range-endpoints"><span>Down</span><span>Aft</span><span>Up</span></div>
+        <dl class="area-summary bleed-row"><dt>Bleed valve at the joint</dt><dd id="bleed-state">Open</dd></dl>
+        <div class="check-row"><label><input id="exhaust" type="checkbox" checked>Exhaust streamlines</label></div>
+        <p class="control-note" id="vent-note">Exhaust down pushes the tip up. Folding the joint shuts the bleed path. X-ray shows the duct.</p>
+      </section>
+      <section>
+        <div class="section-title"><h3>Inspection</h3></div>
+        <div class="segmented" role="group" aria-label="Surface display"><button data-material="material" class="selected" aria-pressed="true">Material</button><button data-material="clay">Clay</button><button data-material="xray">X-ray</button></div>
+        <div class="check-row"><label><input id="labels" type="checkbox" checked>Annotations</label><label><input id="edges" type="checkbox">Edges</label><label><input id="grid" type="checkbox" checked>Grid</label></div>
+        <div class="material-schedule">
+          <h4>Materials</h4>
+          <dl class="material-list" aria-label="Assembly materials">
+            <div><dt><i class="material-swatch metal" aria-hidden="true"></i>Wing mount</dt><dd>Aluminum / titanium</dd></div>
+            <div><dt><i class="material-swatch metal" aria-hidden="true"></i>Wing root</dt><dd>Aluminum / titanium</dd></div>
+            <div><dt><i class="material-swatch metal" aria-hidden="true"></i>Wing joint</dt><dd>Aluminum / titanium</dd></div>
+            <div><dt><i class="material-swatch carbon" aria-hidden="true"></i>Wing</dt><dd>Carbon fiber</dd></div>
+            <div><dt><i class="material-swatch metal" aria-hidden="true"></i>Bleed duct and vents</dt><dd>Titanium</dd></div>
+          </dl>
+        </div>
+      </section>
+      <section class="reference-section">
+        <div class="section-title"><h3>Reference details</h3><button id="all-references" class="text-button">All 18 <span>↗</span></button></div>
+        <div class="reference-thumbs"><button data-reference="0" title="View wing root reference"><img src="../reference-images/wing-root.png" alt="Wing-root assembly reference"><span>ROOT</span></button><button data-reference="1" title="View joint close-up reference"><img src="../reference-images/wing-root-closeup.png" alt="Close-up of clevis and ribbed root arm"><span>JOINT</span></button><button data-reference="2" title="View wingtip reference"><img src="../reference-images/wing-tip-closeup.png" alt="Close-up of the open trailing-edge slot"><span>TIP</span></button></div>
+      </section>
+      <p class="scale-note">10 m span is fixed. Other dimensions are image-derived proportions for visual review.</p>
+    </aside>
+    <footer class="viewport-footer"><span id="scale-bar"><i></i><span id="scale-label">0.5 m</span></span><span class="navigation-hint">Drag to orbit <b>·</b> Shift / right-drag to pan <b>·</b> Scroll to zoom</span><button id="fullscreen" class="icon-button" aria-label="Enter fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button></footer>
+    <div id="loading"><span class="loading-mark"></span>Preparing geometry…</div>
+  </main>
+  <dialog id="reference-dialog" aria-label="Reference image viewer"><div class="dialog-bar"><span id="reference-title"></span><button id="reference-close" class="icon-button" aria-label="Close reference">×</button></div><img id="reference-image" alt=""><div class="dialog-footer"><button id="reference-previous">← Previous</button><span id="reference-counter"></span><button id="reference-next">Next →</button></div><div id="reference-list"></div></dialog>
+  <script type="module" src="./viewer.js"></script>
+</body>
+</html>

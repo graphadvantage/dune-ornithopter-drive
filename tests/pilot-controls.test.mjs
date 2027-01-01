@@ -52,18 +52,18 @@ test('the tip limit replaces thrust limit, carries the tooltip, and kg labels us
   assert.equal(focused,true,'Tapping the help button opens the focus tooltip on touch devices');
   assert.ok(app.nodes().filter(n=>Array.isArray(n.props?.children)).some(n=>n.props.children.includes('0.0 kg')));
 });
-test('jet, JATO and weight readouts show the solved values, and the blade angle reaches the renderer',()=>{
+test('jet and weight readouts show the solved values, and the blade angle reaches the renderer',()=>{
   const app=setup(),text=name=>{const node=app.nodes().find(n=>n.props?.className?.split(' ').includes(name));return node&&[node.props.children].flat(Infinity)[1].props;};
-  const point={frequencyHz:12,forwardSpeedMps:80,climbSpeedMps:0,peakTipSpeedMps:300,patternScale:1,bladeAngleDeg:27.25,loadFraction:1,jetTiltDeg:52.3,jatoKg:4.2};
+  const point={frequencyHz:12,forwardSpeedMps:80,climbSpeedMps:0,peakTipSpeedMps:300,patternScale:1,bladeAngleDeg:27.25,loadFraction:1,jetTiltDeg:60};
   app.setFlight(point);
-  assert.equal(text('viewport-jet-tilt').children,'+52°');assert.equal(text('viewport-jato').children,'4 kg');
+  assert.equal(text('viewport-jet-tilt').children,'+60°');assert.equal(text('viewport-jet-lift').children,'1800 kg');
   assert.equal(text('viewport-weight').children,'100%');assert.ok(!text('viewport-weight').className.includes('is-overspeed'));
   assert.ok(app.hooks.some(h=>h?.current===27.25),'Renderer reads the solved blade angle');
-  app.setFlight({...point,forwardSpeedMps:-80,jetTiltDeg:-52.3,loadFraction:.42});
-  assert.equal(text('viewport-jet-tilt').children,'-52°');assert.equal(text('viewport-weight').children,'42%');
+  app.setFlight({...point,forwardSpeedMps:-80,jetTiltDeg:-60,loadFraction:.42});
+  assert.equal(text('viewport-jet-tilt').children,'-60°');assert.equal(text('viewport-weight').children,'42%');
   assert.ok(text('viewport-weight').className.includes('is-overspeed'));
   app.control('Switch','Stow wing').onCheckedChange(true);app.render();
-  for(const name of ['viewport-jet-tilt','viewport-jato','viewport-weight'])assert.equal(text(name),undefined);
+  for(const name of ['viewport-jet-tilt','viewport-jet-lift','viewport-weight'])assert.equal(text(name),undefined);
 });
 test('stow retains length, provides a separated toggle, and disables flight controls',()=>{
   const app=setup();app.control('Slider','Wing length').onValueChange([7]);app.render();

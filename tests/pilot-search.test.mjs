@@ -56,10 +56,10 @@ test('dragging wing length keeps the wing flapping inside its solved tip speed',
 // Last: it fills the shared cache with placeholder points.
 test('page-side solution cache stays bounded when the worker keeps sending results',()=>{
   const base=finish(model.pilot(0,0,null,1,340));
-  for(let i=0;i<60;i++)assert.ok(model.restoreCache({schema:3,solutions:[[JSON.stringify([0,0,null,1+i/10,340]),{...base}]]}));
+  for(let i=0;i<60;i++)assert.ok(model.restoreCache({schema:4,solutions:[[JSON.stringify([0,0,null,1+i/10,340]),{...base}]]}));
   assert.equal(model.solutionCount(),32);
   // Out-of-range assistance in stored results is rejected, not displayed.
-  for(const [i,bad] of [{jatoKg:9999},{jatoKg:undefined},{jetTiltDeg:120},{loadFraction:2}].entries())
-    model.restoreCache({schema:3,solutions:[[JSON.stringify([0,0,null,8+i/10,333]),{...base,...bad}]]});
+  for(const [i,bad] of [{jetTiltDeg:120},{jetTiltDeg:undefined},{loadFraction:2}].entries())
+    model.restoreCache({schema:4,solutions:[[JSON.stringify([0,0,null,8+i/10,333]),{...base,...bad}]]});
   assert.ok(!model.exportCache().solutions.some(([key])=>JSON.parse(key)[4]===333));
 });
