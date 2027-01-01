@@ -56,16 +56,13 @@ The camera angle, manual pan, and zoom at either toggle click remain unchanged t
 
 ### Pilot controls and computed flight outputs
 
-The vehicle has **eight wings, 5,500 kg empty and 8,500 kg at maximum takeoff weight** (`vehicleModel`), the upper end of a six-to-eight-seat craft between a UH-1Y and a UH-60. The controller designs for takeoff weight. Shorter wings carry proportionally less, by area, standing for a smaller vehicle with smaller jets. In every steady flight condition the wings, jets and boosters together must equal that weight plus the resistance of moving through the air. Resistance uses the legacy empirical curve at its fixed 8 Hz reference, so raising flap frequency does not raise it.
+The vehicle has **eight wings, 5,500 kg empty and 8,500 kg at maximum takeoff weight** (`vehicleModel`), the upper end of a six-to-eight-seat craft between a UH-1Y and a UH-60. The controller designs for takeoff weight. Shorter wings carry proportionally less, by area, standing for a smaller vehicle with smaller jets. In every steady flight condition the wings and jets together must equal that weight plus the resistance of moving through the air. Resistance uses the legacy empirical curve at its fixed 8 Hz reference, so raising flap frequency does not raise it.
 
-Two kinds of jet assistance share the load. Their sizes are assumptions, not values from the books or films:
+**Tilting turbine jets give 3,600 kg of continuous thrust.** The size is an assumption, not a value from the books or films; fuel use is not modeled. They run at full thrust, straight up in hover, climb and descent. As speed builds they tilt toward the direction of flight to cancel up to 80% of drag, easing into a 70° limit so they always keep some lift. The wings overcome the rest. Top level speed uses about 37° on a 10 m wing.
 
-- **Tilting jets, 2,100 kg of thrust.** They run at full thrust, straight up in hover. As speed builds they tilt toward the direction of flight to cancel up to 80% of drag, easing into a 70° limit so they always keep some lift. The wings overcome the rest. Top speed uses about 52° on a 10 m wing.
-- **JATO boosters, 1,500 kg of lift.** They push straight up in hover and climb and fade out as the wings take over: half gone by 20 m/s forward or 8 m/s of descent. Burn time and propellant weight are not modeled, so hover shows the boosted condition for as long as it is held.
+Each 10 m wing then carries about 610 kg in hover and 700 kg at top level speed. Two trims satisfy the two wing balances. Stroke strength (flap frequency, or sweep size when frequency is fixed manually) sets the size of the force; blade angle splits it between lift and thrust. The controller finds the fastest flight in the requested direction that balances inside the tip-speed limit, and the sliders choose a share of that speed, so speed grows smoothly from hover. Power is an output: as for helicopters, it dips at moderate speed and rises steeply near top speed. Shallow dives are faster than level flight. Steeper ones are limited to the speed where the wings slow to 0.5 Hz, because the model has no air brakes or gliding wing.
 
-With both, each 10 m wing carries about 610 kg in hover and 900 kg at top speed. Two trims satisfy the two wing balances. Stroke strength (flap frequency, or sweep size when frequency is fixed manually) sets the size of the force; blade angle splits it between lift and thrust. The controller finds the fastest flight in the requested direction that balances inside the tip-speed limit, and the sliders choose a share of that speed, so speed grows smoothly from hover. Power is an output: as for helicopters, it dips at moderate speed and rises steeply near top speed. Shallow dives are faster than level flight. Steeper ones are limited to the speed where the wings slow to 0.5 Hz, because the model has no air brakes or gliding wing.
-
-A rigid-wing search finds each balance, then the coupled elastic model corrects it to within 0.5% using 128 phase samples. Peak tip speed is checked at 1,024 phases with a 2% margin. If the tip-speed limit is too low to hover at takeoff weight, the controller carries the weight it can, keeping a reserve for maneuvering that grows to 30% as the limit drops. A manual frequency too slow to lift the vehicle does the same. The viewport shows **Weight supported**, in red below 100%. That share includes the jets and boosters, so it reads 42% with the wings stopped.
+A rigid-wing search finds each balance, then the coupled elastic model corrects it to within 0.5% using 128 phase samples. Peak tip speed is checked at 1,024 phases with a 2% margin. If the tip-speed limit is too low to hover at takeoff weight, the controller carries the weight it can, keeping a reserve for maneuvering that grows to 30% as the limit drops. A manual frequency too slow to lift the vehicle does the same. The viewport shows **Weight supported**, in red below 100%. That share includes the jets, so it reads 42% with the wings stopped.
 
 The solver runs in a separate worker that carries its own small math helpers instead of importing Three.js, so it also works from `file://`. It precomputes forward, climb, and descent limits in the background. Reverse mirrors forward. Speed limits, supported weight, and the last 32 completed input settings are cached in localStorage under a signature derived from the model code and geometry. Revisited settings return immediately by lookup, including after a reload; new slider positions reuse the direction's top speed. Model changes invalidate the cache. Missing, corrupt, or unavailable storage falls back to computation. Where workers are unavailable, a cancelable fallback yields between short numerical chunks; the animation loop never runs a flight-solver search.
 
@@ -81,6 +78,20 @@ The speed readouts remain heuristic, no-wind equilibrium estimates, not a simula
 
 Navigation uses Three.js r161 OrbitControls with damping. Its MIT-licensed source is included in the HTML alongside the matching Three.js import, keeping the app's single-file workflow.
 
+### Jet-wing mode
+
+**Flight mode → Jet wing** replaces fast flapping with jet lift, blown wings and slow flapping, using the 10 m wing from [`wing-root`](wing-root/README.md) with its real mass, stiffness and load limit. Two turbofans are assumed to supply whatever thrust is needed.
+
+- **Hover:** tilting body jets carry most of the weight and the tip vents the rest. The vents give at most 275 kg per wing.
+- **Cruise:** from about 62 m/s the blown wings carry all of it. Forward speed is capped at 120 m/s, reverse at 20 m/s and climb or descent at 10 m/s, because flutter is not modeled.
+- **Balanced flex:** the vents turn through the stroke, exhaust up at the top and down at the bottom, to cancel the bending that flapping causes. The purple ring marks where that bending is zero, about 5 m out. Automatic flapping runs as fast as the vents can fully balance: about 0.6 Hz in hover and 1.7 Hz in cruise. Turn off **Balance flex** to compare.
+- **Tail nozzle:** a 400 kg jet on a 7 m boom turns up to 30° for pitch and yaw. The model reports its turning moments; it does not rotate the craft.
+- **Streamlines** show the direction and strength of the vent exhaust. The panel shows a section through a vent and the tail nozzle from the side and above.
+
+Flapping runs in real time here. **Blade load** is the highest bending in the cycle against the spar's assumed repeated-bending limit; above 100% the blade would not last. Forces are quasi-steady. Jet sizes, drag, blown lift (coefficient 1.4) and the 7 m hover stroke are design assumptions. Blade twist, edgewise loads, flutter and fuel use are not modeled.
+
+The flight model is `wing-root/jet-wing.js`. The page holds a generated copy: run `node wing-root/embed.mjs` after editing it or `structure.js`.
+
 ## Reading the visualization
 
 ### Wingtip trace and marker
@@ -93,7 +104,7 @@ The closed figure-8 trace is colored by estimated stroke contribution:
 | Yellow | Recovery: nearly unloaded, under 12% of the cycle's peak force. |
 | Red | Braking: the blade works against the required force. |
 
-The reference is the total force the wing must supply: up against its share of the weight, plus forward against drag, less what the jets and boosters provide. It is not the net-thrust arrow, which shows only the increment beyond hover. Measured against direction of travel alone, a descending aircraft would show its whole lifting stroke as braking. A balanced automatic setting normally shows no red.
+The reference is the total force the wing must supply: up against its share of the weight, plus forward against drag, less what the jets provide. It is not the net-thrust arrow, which shows only the increment beyond hover. Measured against direction of travel alone, a descending aircraft would show its whole lifting stroke as braking. A balanced automatic setting normally shows no red.
 
 The classification includes the local aeroelastic bend, sweep slope, and twist at a representative span station (72% of wing span). Automatic feathering uses that same section and local airflow: recovery targets zero AoA, with the spar leading and the wing trailing. Powered AoA is weighted toward useful reaction; excessive pitch is reduced when it would brake instead of helping the requested direction. Reverse flight mirrors the sweep and turns the blade around. Near stroke reversals, nearly spanwise flow can make the target AoA unattainable by pitch alone; the blade keeps its leading edge upstream.
 
@@ -117,7 +128,7 @@ The **Net thrust** readout is the estimated directional increment relative to ne
 
 The arrow represents the **reaction force imparted to the air**, opposite the computed flight velocity. The equal and opposite force acts on the wing. Forward flight maps to world −Z and climb to world +Y; the arrow uses the opposite vector, including for diagonal flight.
 
-The viewport shows **JATO lift**, **Jet tilt** (0° is straight up, positive forward), **Weight supported**, **Wing tip speed** and **Wing root load** at the lower left; the relative-airflow legend remains at the lower right. Values use bold black text. Wing tip speed turns bold red strictly above **340 m/s**. It is the instantaneous air-relative speed of the wingtip marker, including configured forward/climb velocity and elastic motion, expressed at the physical flap frequency. Pausing freezes inspection of that operating phase; the slow visualization playback does not reduce the reported physical speed. The separate automatic tip-speed control checks the peak over the entire cycle; manual frequency override bypasses that limit.
+The viewport shows **Jet lift** (the upward part of the thrust), **Jet tilt** (0° is straight up, positive forward), **Weight supported**, **Wing tip speed** and **Wing root load** at the lower left; the relative-airflow legend remains at the lower right. Values use bold black text. Wing tip speed turns bold red strictly above **340 m/s**. It is the instantaneous air-relative speed of the wingtip marker, including configured forward/climb velocity and elastic motion, expressed at the physical flap frequency. Pausing freezes inspection of that operating phase; the slow visualization playback does not reduce the reported physical speed. The separate automatic tip-speed control checks the peak over the entire cycle; manual frequency override bypasses that limit.
 
 The viewport and telemetry panel also show instantaneous **Wing root load**, **Stroke angle**, **Feather pitch**, and an **Indexed roller** indicator. The roller indicator identifies the pod with the greatest modeled drive authority. Force labels use estimated kilogram-force equivalents, displayed as `kg` with one decimal place. Internal calculations remain in grams; this formatting does not change force or load calculations.
 
@@ -140,7 +151,7 @@ The design aims to produce flap, sweep, and feathering motion at a spherical win
 - **Three friction-roller pods** surround the sphere at 120° intervals with angled wheel axes. The sphere carries the wing spar directly.
 - **Figure-8 motion** combines a flapping component with a sweep component at twice its frequency. Automatic pitch varies between powered and feathered portions of the stroke, including reverse-flow and descent behavior.
 - **Travel limited in metres:** the wingtip moves about 7 m in hover, tightening toward 4.5 m in fast forward or reverse flight. More speed therefore comes from flap frequency.
-- **Trimmed blade angle:** about 49° in hover and 22° at top level speed on a 10 m wing, steepest in descent. The controller solves for it rather than following a preset curve. The blade eases in as the airflow becomes able to lift. The air drawn through the stroke is assumed to be at least 30% of peak stroke speed; that share is tuned so the blade turns over gradually at stroke reversal, not measured.
+- **Trimmed blade angle:** about 49° in hover and 18° at top level speed on a 10 m wing, steepest in descent. The controller solves for it rather than following a preset curve. The blade eases in as the airflow becomes able to lift. The air drawn through the stroke is assumed to be at least 30% of peak stroke speed; that share is tuned so the blade turns over gradually at stroke reversal, not measured.
 - **Carbon wing mass** is built up from the drawn planform and spar: a tapered tube with an assumed 6 mm wall, two 1.2 mm skins, a foam core, ribs and a 10% joint allowance. That gives about 3.7 kg at 1 m and 35 kg at 10 m. Swing energy counts against actuator power, assuming an elastic root returns 95% of it. The assumptions are in `wingMassModel`; the model does not check whether the wing survives its loads.
 - **Leaning stroke:** near hover the stroke moves down and forward by about 44°, producing lift without pushing the vehicle. It stands nearly upright by 20 m/s, as in birds. The 2:1 Lissajous phase relationship is the same at every setting; its fore-aft width narrows from 27% to 12% of the stroke. Reverse flight mirrors the shape; crossing hover swings the wing to the mirrored pose over 0.45 s.
 - **Power/recovery timing** changes traversal speed along that same spatial curve: the powered half takes about 57% of a cycle and unloaded recovery about 43%. The full-cycle frequency stays at the computed operating frequency or the manual override. The phase mapping is smooth, and velocity estimates include its changing rate. The downstroke is always the powered half, including in descent.
@@ -190,7 +201,8 @@ dune-ornithopter-drive/
     ├── pilot-search.test.mjs        # Dense tip-speed checks, smooth blade motion, bounded cache
     ├── force-direction.test.mjs     # Unchanged legacy model checks
     ├── pilot-controls.test.mjs      # Pilot inputs, output readouts, override, tooltip, stow UI
-    ├── pilot-flight.test.mjs        # Weight, drag, jet and JATO balance, smooth speed
+    ├── jet-wing.test.mjs            # Jet-wing force balance, vents, tail, embedded copy
+    ├── pilot-flight.test.mjs        # Weight, drag and jet balance, smooth speed
     ├── pilot-worker.test.mjs        # Shared worker/fallback kernel, cancellation, disposal
     ├── preserved-animation.test.mjs # Byte-for-byte checks against committed motion code
     ├── stow-motion.test.mjs         # Fixed fold orientation, sequence, easing, kg formatting

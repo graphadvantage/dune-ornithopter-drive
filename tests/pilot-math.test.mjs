@@ -24,5 +24,8 @@ test('a stopped wing is posed at a finite frequency at every rendering call',()=
     assert.ok([k.tipBendY,k.tipSweepZ,k.tipTwistRad,k.pitchRad].every(Number.isFinite));
   }
   const tick=html.slice(html.indexOf('const kinematics = selectWingMotion('),html.indexOf('const wingTipSpeedMps = computeWingTipAirspeed('));
-  assert.equal(tick.match(/computeKinematics\(/g).length,3);assert.equal(tick.match(/poseFrequency\(realFreq\)/g).length,3);
+  // Every pose drawn or measured goes through poseAt, which applies the floor.
+  assert.doesNotMatch(tick,/computeKinematics\(/);assert.equal(tick.match(/poseAt\(simPhase [-+] dPhase, realFreq\)/g).length,2);
+  assert.match(html,/const normalPose = poseAt\(simPhase, realFreq\)/);
+  assert.match(html,/const poseAt = [^;]*poseFrequency\(hz\)/);
 });

@@ -83,6 +83,8 @@ The shortened names above follow the common `ornithopter-futuristic-helicopter-w
 
 - `model.js`: isolated, metre-scaled geometry and root pivot hierarchy.
 - `structure.js`: blade sections, materials, bleed duct, valve and vent sizes, load check and simulator properties.
+- `jet-wing.js`: jet-wing flight model used by the simulator.
+- `embed.mjs`: copies `structure.js` and `jet-wing.js` into the simulator's single-file page. Run `node wing-root/embed.mjs` after editing either one.
 - `viewer.js`: scene, lighting, OrbitControls, camera presets, folding control and reference viewer.
 - `index.html`, `styles.css`: standalone responsive interface.
 - `vendor/`: local Three.js r161 and the same MIT-licensed OrbitControls used by the main app, copied without modifying the originals.

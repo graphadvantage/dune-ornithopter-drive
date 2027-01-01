@@ -56,7 +56,7 @@ const context = {
 };
 vm.createContext(context);
 export const model = vm.runInContext(`${geometrySource}\n${html.slice(start, end)}\n${pilotSource}\n({
-  kinematics: computeKinematics, required: computeRequiredReaction, jets: computeJetAssist, jato: computeJatoKg, vehicle: vehicleModel,
+  kinematics: computeKinematics, required: computeRequiredReaction, jets: computeJetAssist, vehicle: vehicleModel,
   reaction: evaluateSectionReaction, trace: rebuildFigure8Trace,
   force: computeThrustLimitEnvelope, wingArea: computeWingAreaSquareMeters,
   forceReferenceArea: forceReferenceWingAreaSquareMeters,

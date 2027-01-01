@@ -36,7 +36,7 @@ for (const [name, start, end, oldEnd = end] of [
 }
 test('preserves baseline visual frequency and continuous phase increment', () => {
   for (const expression of [
-    'const visualHz = 0.45 + (realFreq - 2) / 28 * 1.8;',
+    'const visualHz = jetPoint ? realFreq : 0.45 + (realFreq - 2) / 28 * 1.8;',
     'simPhase = (simPhase + dt * visualHz * Math.PI * 2) % (Math.PI * 2);',
     'ballJointGroup.quaternion.copy(quat);'
   ]) assert.ok(current.includes(expression), expression);
