@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.js';
-import { airfoil, bladeOffset, bladeStation, bladeThickness, layup } from './structure.js';
+import { bladeHalf, bladeOffset, bladeStation, bladeThickness, bleedDuct, bleedOpening, bleedSection, bleedValve, coveRadius,
+  layup, slot as cutout, ventAxisZ, ventLimitDeg, ventLip, ventRadius, ventThroat, vents } from './structure.js';
 export { bladeStation };
 
 // Metres, Y up, X spanwise, +Z aft. This file has no simulation dependencies.
@@ -27,7 +28,7 @@ function carbonTexture() {
 
 // Default section for small solids; the blade passes its own airfoil and offset.
 const slimSection = u => 5 * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u*u + 0.2843 * u*u*u - 0.1036 * u*u*u*u);
-function loft(stations, bounds, thickness, chordSteps = 32, section = slimSection, offset = () => 0) {
+function loft(stations, bounds, thickness, chordSteps = 32, section = slimSection, offset = () => 0, openEdge = () => false) {
   const positions = [], uvs = [], indices = [], ring = chordSteps * 2;
   stations.forEach((x, i) => {
     const [leading, trailing] = bounds(x), chord = trailing - leading;
@@ -36,11 +37,12 @@ function loft(stations, bounds, thickness, chordSteps = 32, section = slimSectio
       const t = j < chordSteps ? j / (chordSteps - 1) : 1 - (j - chordSteps) / (chordSteps - 1);
       const u = (1 - Math.cos(Math.PI * t)) / 2;
       // Closed trailing edge; modest carbon shell camber and a sharp perimeter.
-      const profile = section(u);
+      const profile = section(u, x);
       const half = Math.max(0.0007, thickness(x) * profile);
       positions.push(x, offset(x) + 0.008 * chord * Math.sin(Math.PI * u) + side * half, leading + u * chord);
       uvs.push(x * 2.8, u * chord * 2.8);
       if (i < stations.length - 1) {
+        if (j === chordSteps - 1 && openEdge((x + stations[i + 1]) / 2)) continue; // the vent cove closes this edge
         const a = i * ring + j, b = i * ring + (j + 1) % ring;
         indices.push(a, b, a + ring, b, b + ring, a + ring);
       }
@@ -88,6 +90,67 @@ function sparMember(stations, from, to, outer, inner, steps = 10) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices); geometry.computeVertexNormals(); return geometry;
+}
+
+// Surface through matching point rows. Each row is a list of [x, y, z].
+function surface(rows, closed = true, caps = false) {
+  const size = rows[0].length, indices = [];
+  for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < (closed ? size : size - 1); j++) {
+    const a = i * size + j, b = i * size + (j + 1) % size; indices.push(a, a + size, b, b, a + size, b + size);
+  }
+  if (caps) for (let j = 1; j < size - 1; j++) { const e = (rows.length - 1) * size; indices.push(0, j, j + 1, e, e + j + 1, e + j); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(rows.flat(2), 3));
+  g.setIndex(indices); g.computeVertexNormals(); g.computeBoundingBox(); return g;
+}
+// Superelliptic duct outline; x may depend on z where a duct end is curved.
+function ductRow(x, { halfWidth, halfHeight, centreZ, centreY, power }) {
+  return Array.from({ length: 40 }, (_, k) => {
+    const a = k / 40 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = 2 / power;
+    const z = centreZ + halfWidth * Math.sign(c) * Math.abs(c) ** e;
+    return [typeof x === 'function' ? x(z) : x, centreY + halfHeight * Math.sign(s) * Math.abs(s) ** e, z];
+  });
+}
+// Blade shell point height at a chord fraction, without the skin's sign.
+const camber = (x, u) => { const s = bladeStation(x); return bladeOffset(x) + 0.008 * (s.trailing - s.leading) * Math.sin(Math.PI * u); };
+// Turning vent tube along local X: a thick wall with a nozzle that narrows from
+// the bore to its throat and opens again toward the outside.
+const nozzleHalf = 20 * Math.PI / 180, ventWall = 0.0028;
+function ventTube(length, radiusAt) {
+  const steps = 44;
+  return surface([0, length].map(x => {
+    const r = radiusAt(x), inner = r - ventWall, throat = Math.asin(ventThroat / 2 / inner), row = [];
+    for (let k = 0; k <= steps; k++) { const a = nozzleHalf + k / steps * 2 * (Math.PI - nozzleHalf); row.push([x, r * Math.sin(a), r * Math.cos(a)]); }
+    for (let k = steps; k >= 0; k--) { const a = throat + k / steps * 2 * (Math.PI - throat); row.push([x, inner * Math.sin(a), inner * Math.cos(a)]); }
+    return row;
+  }));
+}
+// Crossed ribbons that show where the exhaust goes. Colour and dashes are
+// illustrative; length follows how far the joint lets bleed air through.
+function createExhaust() {
+  const steps = 26, lines = vents.flatMap(v => { const n = Math.round((v.to - v.from) / 0.17); return Array.from({ length: n }, (_, i) => v.from + (i + .5) * (v.to - v.from) / n); });
+  const count = lines.length * 2 * steps * 2, position = new THREE.BufferAttribute(new Float32Array(count * 3), 3), colour = new THREE.BufferAttribute(new Float32Array(count * 4), 4), index = [];
+  for (let strip = 0; strip < lines.length * 2; strip++) for (let i = 0; i < steps - 1; i++) { const a = (strip * steps + i) * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', position); geometry.setAttribute('color', colour); geometry.setIndex(index);
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }));
+  mesh.name = 'Vent exhaust streamlines'; mesh.raycast = () => {}; mesh.frustumCulled = false;
+  const hot = new THREE.Color(0xd9480f), cool = new THREE.Color(0x2f7fb5), tint = new THREE.Color();
+  // ventRad turns the exhaust up from straight aft; time in seconds moves the dashes.
+  mesh.userData.update = (ventRad, opening, time) => {
+    mesh.visible = mesh.userData.shown !== false && opening > 0.01;
+    if (!mesh.visible) return;
+    const reach = 0.25 + 0.75 * opening, up = Math.sin(ventRad), aft = Math.cos(ventRad); let v = 0;
+    lines.forEach((x, line) => { for (const upright of [0, 1]) for (let i = 0; i < steps; i++) {
+      const t = i / (steps - 1), d = 0.85 * reach * t, start = ventRadius(x) * 0.9, wide = 0.0035 + 0.007 * t;
+      // The jet leaves along the nozzle, then is bent aft by the passing air.
+      const bend = 0.34 * d * d, y = up * (start + d * (1 - 0.3 * t)), z = ventAxisZ(x) + aft * (start + d) + bend * Math.abs(up);
+      const dash = 0.45 + 0.55 * Math.sin((t * 3.2 - time * 1.9 + line * 0.19) * Math.PI * 2) ** 2;
+      const alpha = opening * (1 - t) ** 0.7 * dash * 0.95; tint.copy(hot).lerp(cool, Math.min(1, t * 1.25));
+      for (const side of [-1, 1]) { const w = side * wide;
+        position.setXYZ(v, upright ? x : x + w, y + (upright ? w * aft : 0), z - (upright ? w * up : 0)); colour.setXYZW(v++, tint.r, tint.g, tint.b, alpha); }
+    } });
+    position.needsUpdate = colour.needsUpdate = true;
+  };
+  mesh.userData.update(0, 1, 0); return mesh;
 }
 
 function plateGeometry(points, depth, top, bevel = 0.006, holes = []) {
@@ -144,7 +207,10 @@ export function createWingAssembly() {
     bronze: new THREE.MeshStandardMaterial({ color: 0x9d8b68, metalness: 0.83, roughness: 0.33 }),
     rubber: new THREE.MeshStandardMaterial({ color: 0x101918, metalness: 0.03, roughness: 0.78 }),
     recess: new THREE.MeshStandardMaterial({ color: 0x10191b, metalness: 0.35, roughness: 0.45 }),
-    panel: new THREE.MeshStandardMaterial({ color: 0x303b41, metalness: 0.55, roughness: 0.4 })
+    panel: new THREE.MeshStandardMaterial({ color: 0x303b41, metalness: 0.55, roughness: 0.4 }),
+    bleed: new THREE.MeshStandardMaterial({ color: 0xb87545, metalness: 0.72, roughness: 0.36, side: THREE.DoubleSide }),
+    vent: new THREE.MeshStandardMaterial({ color: 0xc39a6c, metalness: 0.8, roughness: 0.3, side: THREE.DoubleSide }),
+    cove: new THREE.MeshStandardMaterial({ color: 0x151d1f, metalness: 0.4, roughness: 0.55, side: THREE.DoubleSide })
   };
   const parts = [], edgeObjects = [], explodeParts = [];
   function mesh(parent, name, geometry, mat) {
@@ -214,7 +280,13 @@ export function createWingAssembly() {
   mesh(fixed,'Lower clevis cheek',plateGeometry(cheek,.037,-.057,.008,[capsuleHole(-.32,-.13,0,.025)]),material.arm);
   for(const y of [-.098,.098]){ring(fixed,'Pin thrust washer',.051,.032,.009,[0,y,0],'y',material.bronze);}
   const pin = new THREE.Group();pin.name='Vertical folding pin';group.add(pin);
-  cylinder(pin,'Solid hinge pin',.032,.252,[0,0,0],'y',material.titanium,64);
+  // The pin swells into a ported barrel between the cheeks. It stays with the
+  // fixed clevis, so turning the eye around it shuts the bleed window.
+  const valve=bleedValve;
+  for(const side of [1,-1]){cylinder(pin,'Hinge pin',.032,.091,[0,side*.0805,0],'y',material.titanium,64);
+    cylinder(pin,'Bleed valve barrel end',valve.barrelRadius,.007,[0,side*(valve.halfHeight+.0035),0],'y',material.titanium,64);}
+  const cut=Math.asin(valve.halfWidth/valve.barrelRadius),arc=(radius,from,to,steps=28)=>Array.from({length:steps+1},(_,i)=>{const a=from+(to-from)*i/steps;return[radius*Math.cos(a),radius*Math.sin(a)];});
+  for(const side of [1,-1])mesh(pin,'Bleed valve barrel side',plateGeometry(arc(valve.barrelRadius,side*cut,side*(Math.PI-cut)),valve.halfHeight*2,valve.halfHeight,0),material.titanium);
   cylinder(pin,'Upper pin cap',.043,.016,[0,.131,0],'y',material.arm,48);
   cylinder(pin,'Lower pin cap',.041,.014,[0,-.131,0],'y',material.arm,48);
   bolt(pin,[0,.142,0],'y',.017);exploded(pin,[0,.36,0]);
@@ -227,8 +299,23 @@ export function createWingAssembly() {
   const lowerCover=mesh(fixed,'Lower clevis shroud cover',coverGeometry.clone(),material.arm);
   lowerCover.scale.y=-1;
   const foldPivot = new THREE.Group();foldPivot.name='Fold axis — vertical pin';group.add(foldPivot);
-  mesh(foldPivot,'Moving centre tongue',plateGeometry([[-.09,-.067],[.23,-.076],[.37,-.047],[.37,.047],[.23,.076],[-.09,.067]],.072,.036,.009),material.shell);
-  ring(foldPivot,'Hinge bearing bronze sleeve',.045,.032,.07,[0,0,0],'y',material.bronze);
+  // The moving eye: upper and lower plates and two side walls around the bleed
+  // channel. It ends at the feather bearing instead of running through it.
+  const eye=valve.eyeRadius,bore=valve.barrelRadius+.0015,neck=.072,join=Math.asin(neck/eye),end=.215;
+  const eyePlate=()=>{const hole=new THREE.Path();hole.absarc(0,0,bore,0,Math.PI*2,true);
+    return plateGeometry([...arc(eye,join,Math.PI*2-join,48),[end,-.076],[end,.076]],.008,0,0,[hole]);};
+  for(const [name,top] of [['Upper',.036],['Lower',-.028]]){const plate=mesh(foldPivot,`${name} eye plate`,eyePlate(),material.shell);plate.position.y=top;}
+  const channelOut=Math.asin(valve.halfWidth/eye),channelIn=Math.asin(valve.halfWidth/bore);
+  for(const side of [1,-1])mesh(foldPivot,'Bleed valve eye wall',plateGeometry([...arc(eye,side*(Math.PI-channelOut),side*join),[end,side*.076],[end,side*valve.halfWidth],
+    ...arc(bore,side*channelIn,side*(Math.PI-channelIn))],valve.halfHeight*2,valve.halfHeight,0),material.shell);
+  for(const side of [1,-1])ring(pin,'Bleed valve face seal',bore,valve.barrelRadius-.004,.0015,[0,side*.0355,0],'y',material.bronze);
+  // Bleed duct on the fixed side, from the hub through the trunnion to the eye.
+  const box4={halfWidth:valve.halfWidth,halfHeight:valve.halfHeight,centreZ:0,centreY:0,power:8},round={halfWidth:.032,halfHeight:.032,centreZ:0,centreY:0,power:2};
+  const bleedParts=[];
+  const duct=(parent,name,rows)=>{const m=mesh(parent,name,surface(rows),material.bleed);bleedParts.push(m);return m;};
+  duct(fixed,'Bleed duct, mount side',[ductRow(-1.16,round),ductRow(-.34,round),ductRow(-.24,box4),ductRow(z=>-Math.sqrt(Math.max(0,(eye+.0015)**2-z*z)),box4)]);
+  ring(fixed,'Bleed inlet flange',.05,.0322,.012,[-1.155,0,0],'x',material.bronze);
+  duct(foldPivot,'Bleed duct, moving eye',[ductRow(z=>Math.sqrt(Math.max(0,eye**2-z*z)),{...box4,halfWidth:.0295,halfHeight:.0275}),ductRow(.17,{...box4,halfWidth:.0295,halfHeight:.0275}),ductRow(bleedDuct.from-.002,round)]);
   const featherPivot = new THREE.Group();featherPivot.name='Blade feather axis';featherPivot.position.x=dimensions.featherAxisX;foldPivot.add(featherPivot);
   const wing = new THREE.Group();wing.name='Ten metre wing';wing.position.x=-dimensions.featherAxisX;featherPivot.add(wing);
   ring(foldPivot,'Feather bearing outer housing',.085,.066,.136,[.285,0,0],'x',material.arm);
@@ -253,17 +340,50 @@ export function createWingAssembly() {
   for(const x of [.43,1.58])for(const z of [-.066,.061])bolt(rootArm,[x,.064,z],'y',.006);
 
   const stations=[1.06,1.1,1.3,1.65,2,3.2,4.6,6.1398,6.14,6.1402,7.4,8.5,9.5,9.9648,9.965,9.9652,9.99,10];
+  for(const x of [5.94,5.99,6.04,6.09])stations.push(x);
   for(let i=0;i<=120;i++){const x=1.06+i*(8.94/120);if(!stations.some(s=>Math.abs(x-s)<.0003))stations.push(x);}stations.sort((a,b)=>a-b);
   const blade=mesh(wing,'Carbon blade shell with open outer trailing edge',loft(stations,
-    x=>{const s=bladeStation(x);return[s.leading,s.trailing];},bladeThickness,32,airfoil,bladeOffset),material.carbon);
+    x=>{const s=bladeStation(x);return[s.leading,s.trailing];},bladeThickness,32,(u,x)=>bladeHalf(x,u)/bladeThickness(x),bladeOffset,x=>x>cutout.start&&x<cutout.end),material.carbon);
   // Hidden load path: two tapered carbon caps joined by two shear webs.
   const spar=new THREE.Group();spar.name='Internal carbon spar';wing.add(spar);
-  const under=(x,u)=>Math.max(.0004,bladeThickness(x)*airfoil(u)-layup.skin(x)),deep=(x,u)=>Math.max(.0002,under(x,u)-layup.cap(x));
+  const under=(x,u)=>Math.max(.0004,bladeHalf(x,u)-layup.skin(x)),deep=(x,u)=>Math.max(.0002,under(x,u)-layup.cap(x));
   const sparStations=stations.filter(x=>x<=9.6),fraction=value=>()=>value;
   for(const side of [1,-1])mesh(spar,`${side>0?'Upper':'Lower'} spar cap`,sparMember(sparStations,fraction(layup.capFrom),fraction(layup.capTo),
     (x,u)=>side*(side>0?under:deep)(x,u),(x,u)=>side*(side>0?deep:under)(x,u)),material.edge);
   for(const [name,at] of [['Front',layup.capFrom],['Rear',layup.capTo]])mesh(spar,`${name} shear web`,sparMember(sparStations,
     chord=>at-layup.webThickness/2/chord,chord=>at+layup.webThickness/2/chord,x=>deep(x,at),x=>-deep(x,at),1),material.lower);
+  // Bleed duct between the caps, then short galleries through the thin tail into
+  // the cove that holds each vent.
+  const ductStations=[.235,.27,.32,.42,.7,.95,1.0,1.04,1.08,1.2,1.3,1.4,1.5,1.6,1.7,1.75,1.85,2,2.1,2.6,3.2,4,5,6,6.3,7,7.6,8.1,8.5,8.9,9.3,9.6];
+  duct(wing,'Bleed duct, arm and spar',ductStations.map(x=>ductRow(x,bleedSection(x))));
+  ring(wing,'Bleed rotary seal',.0445,.0322,.02,[.25,0,0],'x',material.bronze);
+  const coveX=[cutout.start+.001,8.5,cutout.end-.001];
+  mesh(wing,'Vent cove',surface(coveX.map(x=>{
+    const r=coveRadius(x),edge=bladeStation(x).trailing,axis=ventAxisZ(x),from=Math.acos((edge-axis)/r),row=[[x,ventLip(x),edge]];
+    for(let k=0;k<=30;k++){const a=from+k/30*2*(Math.PI-from);row.push([x,r*Math.sin(a),axis+r*Math.cos(a)]);}
+    row.push([x,-ventLip(x),edge]);return row;}),false),material.cove);
+  const galleryEnd=x=>{const s=bladeStation(x);return(ventAxisZ(x)-coveRadius(x)-s.leading)/(s.trailing-s.leading);};
+  const galleryHalf=(x,u)=>Math.min(.0055,ventRadius(x)*.55,bladeHalf(x,u)-layup.skin(x)-.0006);
+  for(const v of vents){const n=Math.round((v.to-v.from)/.21),step=(v.to-v.from)/n;
+    for(let i=0;i<n;i++){const a=v.from+i*step+.015,b=a+step-.03,rows=[];
+      for(const u of [0,.25,.5,.75,1]){const at=x=>{const from=layup.capTo+.006,f=from+(galleryEnd(x)-from)*u,s=bladeStation(x);return{z:s.leading+f*(s.trailing-s.leading),h:galleryHalf(x,f),y:camber(x,f)};};
+        const p=at(a),q=at(b);rows.push([[a,p.y+p.h,p.z],[b,q.y+q.h,q.z],[b,q.y-q.h,q.z],[a,p.y-p.h,p.z]]);}
+      bleedParts.push(mesh(wing,'Vent feed gallery',surface(rows),material.bleed));}}
+  // One pivoting vent per straight run of the cutout, turned together.
+  const ventPivots=vents.map((v,i)=>{
+    const dx=v.to-v.from,dz=ventAxisZ(v.to)-ventAxisZ(v.from),length=Math.hypot(dx,dz),mount=new THREE.Group(),pivot=new THREE.Group();
+    mount.name=`${i?'Outer':'Inner'} vent axis`;mount.position.set(v.from,0,ventAxisZ(v.from));mount.rotation.y=-Math.atan2(dz,dx);wing.add(mount);
+    pivot.name=`${i?'Outer':'Inner'} pivoting vent`;mount.add(pivot);
+    const radiusAt=x=>ventRadius(v.from+dx*x/length);
+    mesh(pivot,`${i?'Outer':'Inner'} vent tube`,ventTube(length,radiusAt),material.vent);
+    // Ribs across the nozzle tie its two lips together.
+    const n=Math.round(length/.16);
+    for(let k=1;k<n;k++){const x=k/n*length,r=radiusAt(x);box(pivot,'Vent nozzle rib',[.0025,r*.62,.0032],[x,0,r*.9],material.titanium);}
+    for(const x of [0,length])cylinder(pivot,'Vent end bearing',radiusAt(x)*.99,.008,[x+(x?.004:-.004),0,0],'x',material.titanium,32);
+    return pivot;});
+  mesh(wing,'Vent coupling',new THREE.SphereGeometry(ventRadius(8.5)*.72,20,14),material.titanium).position.set(8.5,0,ventAxisZ(8.5));
+  cylinder(wing,'Vent pivot actuator',.0095,.15,[6.045,camber(6.04,.86),ventAxisZ(6.165)],'x',material.arm,24);
+  const exhaust=createExhaust();wing.add(exhaust);
   const outline = new THREE.LineSegments(new THREE.EdgesGeometry(blade.geometry,28),new THREE.LineBasicMaterial({color:0x162227,transparent:true,opacity:.6}));
   outline.name='Blade silhouette edges';wing.add(outline);
   // The fine outer rail is a separate solid, leaving a real opening to the background.
@@ -281,14 +401,14 @@ export function createWingAssembly() {
   // Subtle inset panel seams, not painted arbitrary stripes.
   for(const x of [2.04,3.23,4.63,6.03,7.43,8.5]){
     const s=bladeStation(x),chord=s.trailing-s.leading;
-    const points=[];for(let j=1;j<32;j++){const t=j/32,p=airfoil(t);
-      points.push([x,bladeOffset(x)+bladeThickness(x)*p+.008*chord*Math.sin(Math.PI*t)+.0009,s.leading+chord*t]);}
+    const points=[];for(let j=1;j<32;j++){const t=j/32;
+      points.push([x,bladeOffset(x)+bladeHalf(x,t)+.008*chord*Math.sin(Math.PI*t)+.0009,s.leading+chord*t]);}
     line(wing,'Transverse panel joint',points,0x192326,.00125);
   }
   for(const x of [2.04,3.23,4.63,6.03,7.43,8.5]){
     const s=bladeStation(x); for(const z of [s.leading+.024,s.trailing-.02]) {
-      const t=(z-s.leading)/(s.trailing-s.leading),p=airfoil(t);
-      cylinder(wing,'Flush panel rivet',.0026,.001,[x,bladeOffset(x)+bladeThickness(x)*p+.001,z],'y',material.arm,10);
+      const t=(z-s.leading)/(s.trailing-s.leading);
+      cylinder(wing,'Flush panel rivet',.0026,.001,[x,bladeOffset(x)+bladeHalf(x,t)+.001,z],'y',material.arm,10);
     }
   }
 
@@ -296,12 +416,21 @@ export function createWingAssembly() {
   for(const part of parts){if(part.isInstancedMesh)continue;const e=new THREE.LineSegments(new THREE.EdgesGeometry(part.geometry,32),edgeMaterial);e.name='Inspection edges';e.visible=false;part.add(e);edgeObjects.push(e);}
   const clay = new THREE.MeshStandardMaterial({color:0xc4c9c2,metalness:.12,roughness:.65});
   const xray = new THREE.MeshStandardMaterial({color:0x8ab8ad,metalness:.18,roughness:.4,transparent:true,opacity:.24,depthWrite:false,side:THREE.DoubleSide});
-  function setMaterial(mode){for(const part of parts){part.material=mode==='clay'?clay:mode==='xray'?xray:part.userData.originalMaterial;part.castShadow=mode!=='xray';}outline.visible=mode!=='xray';}
-  function setPose(fold,feather,explode=0){foldPivot.rotation.y=-THREE.MathUtils.degToRad(fold);featherPivot.rotation.x=-THREE.MathUtils.degToRad(feather);
+  // X-ray keeps the bleed path solid: warm where air can flow, grey where the joint has shut it off.
+  const hotBleed=new THREE.MeshStandardMaterial({color:0xe0702f,metalness:.2,roughness:.5,side:THREE.DoubleSide}),shutBleed=new THREE.MeshStandardMaterial({color:0x8d979b,metalness:.2,roughness:.6,side:THREE.DoubleSide});
+  const downstream=new Set([...bleedParts.slice(1),...parts.filter(part=>/vent tube/.test(part.name))]),bleedSet=new Set([...bleedParts,...downstream]);
+  let mode='material',opening=1,ventDeg=0;
+  function paintBleed(){for(const part of bleedSet)part.material=mode!=='xray'?(mode==='clay'?clay:part.userData.originalMaterial):opening>.01||!downstream.has(part)?hotBleed:shutBleed;}
+  function setVent(degrees){ventDeg=THREE.MathUtils.clamp(degrees,-ventLimitDeg,ventLimitDeg);for(const pivot of ventPivots)pivot.rotation.x=-THREE.MathUtils.degToRad(ventDeg);}
+  function updateExhaust(seconds=0){exhaust.userData.update(THREE.MathUtils.degToRad(ventDeg),opening,seconds);}
+  function setExhaust(show){exhaust.userData.shown=show;updateExhaust();}
+  function setMaterial(next){mode=next;for(const part of parts){part.material=mode==='clay'?clay:mode==='xray'?xray:part.userData.originalMaterial;part.castShadow=mode!=='xray';}outline.visible=mode!=='xray';paintBleed();}
+  function setPose(fold,feather,explode=0){opening=bleedOpening(fold);paintBleed();updateExhaust();foldPivot.rotation.y=-THREE.MathUtils.degToRad(fold);featherPivot.rotation.x=-THREE.MathUtils.degToRad(feather);
     for(const {part,base,direction}of explodeParts)part.position.copy(base).addScaledVector(direction,explode);group.updateMatrixWorld(true);}
   function setEdges(show){for(const edge of edgeObjects)edge.visible=show;}
   const anchors={socket:{parent:socket,point:new THREE.Vector3(-.64,.25,.22)},pin:{parent:pin,point:new THREE.Vector3(0,.14,0)},
     arm:{parent:wing,point:new THREE.Vector3(1.02,.055,.03)},slot:{parent:wing,point:new THREE.Vector3(9.05,.005,bladeStation(9.05).fullTrailing-.028)},
-    tip:{parent:wing,point:new THREE.Vector3(9.99,.006,.04)},blade:{parent:wing,point:new THREE.Vector3(4.5,.015,.05)}};
-  setPose(0,0);return{group,foldPivot,featherPivot,wing,parts,anchors,setPose,setMaterial,setEdges,dimensions,area};
+    vent:{parent:wing,point:new THREE.Vector3(8.9,.006,ventAxisZ(8.9))},innerVent:{parent:wing,point:new THREE.Vector3(8.2,.006,ventAxisZ(8.2))},
+    valve:{parent:pin,point:new THREE.Vector3(0,0,.058)},tip:{parent:wing,point:new THREE.Vector3(9.99,.006,.04)},blade:{parent:wing,point:new THREE.Vector3(4.5,.015,.05)}};
+  setPose(0,0);return{group,foldPivot,featherPivot,wing,parts,ventPivots,exhaust,setVent,setExhaust,updateExhaust,get bleed(){return opening;},get vent(){return ventDeg;},anchors,setPose,setMaterial,setEdges,dimensions,area};
 }

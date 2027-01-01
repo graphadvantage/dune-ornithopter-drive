@@ -5,7 +5,8 @@ import * as THREE from './vendor/three.module.js';
 globalThis.document = { createElement: () => ({ width: 128, height: 128,
   getContext: () => ({ fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} }) }) };
 const { createWingAssembly, bladeStation } = await import('./model.js');
-const { airLoadMoment, bladeThickness, sectionAt, wingProperties } = await import('./structure.js');
+const { airLoadMoment, bladeHalf, bladeThickness, bleedOpening, bleedSection, coveRadius, layup, sectionAt, slot, valveClosedDeg,
+  ventAxisZ, ventLimitDeg, ventLip, ventRadius, vents, ventThroat, ventThroatM2, wingProperties } = await import('./structure.js');
 const model = createWingAssembly();
 let meshes = 0, vertices = 0;
 model.group.traverse(object => {
@@ -53,8 +54,58 @@ for (const [side,direction] of [[1,'Upper'],[-1,'Lower']]) {
   assert.equal(hit.object.name,`${direction} clevis shroud cover`);
 }
 const sideOpening=new THREE.Raycaster(new THREE.Vector3(-.16,0,.4),new THREE.Vector3(0,0,-1))
-  .intersectObject(model.group,true).filter(hit=>hit.object.isMesh);
-assert.equal(sideOpening.length,0,'Central clevis side gap must remain open');
+  .intersectObject(model.group,true).filter(hit=>hit.object.isMesh&&!hit.object.name.startsWith('Bleed duct'));
+assert.equal(sideOpening.length,0,'Only the bleed duct may cross the central clevis side gap');
+
+// Bleed path. Deployed, a straight line runs through the valve; folded past the
+// closing angle, solid metal of the moving eye blocks it.
+const throughJoint = z => new THREE.Raycaster(new THREE.Vector3(-.2, 0, z), new THREE.Vector3(1, 0, 0), 0, .4)
+  .intersectObject(model.group, true).filter(hit => hit.object.isMesh);
+for (const z of [-.028, 0, .028]) assert.equal(throughJoint(z).length, 0, `Open valve must be clear at z ${z}`);
+assert.equal(bleedOpening(0), 1); assert.equal(bleedOpening(90), 0); assert.ok(valveClosedDeg < 70);
+for (const degrees of [Math.ceil(valveClosedDeg), 75, 90]) {
+  model.setPose(degrees, 0);
+  for (const z of [-.028, 0, .028]) assert.ok(/eye wall/.test(throughJoint(z)[0]?.object.name), `Eye must close the valve at ${degrees}°`);
+  assert.equal(model.exhaust.visible, false, 'No exhaust with the joint shut');
+}
+model.setPose(0, 0);
+assert.equal(model.exhaust.visible, true);
+// The duct fits between the spar caps and never chokes the flow before the vents.
+for (let x = 1.1; x < 9.6; x += .05) {
+  const d = bleedSection(x), s = bladeStation(x), chord = s.trailing - s.leading;
+  for (let k = 0; k < 40; k++) {
+    const a = k / 40 * Math.PI * 2, e = 2 / d.power, c = Math.cos(a), z = d.centreZ + d.halfWidth * Math.sign(c) * Math.abs(c) ** e;
+    const u = (z - s.leading) / chord, y = d.halfHeight * Math.abs(Math.sin(a)) ** e;
+    assert.ok(u > layup.capFrom && u < layup.capTo && y < bladeHalf(x, u) - layup.skin(x) - layup.cap(x) + 1e-9, `Bleed duct must fit the spar at ${x.toFixed(2)}m`);
+  }
+  const remaining = vents.reduce((sum, v) => sum + Math.max(0, v.to - Math.max(v.from, x)) * ventThroat, 0);
+  assert.ok(d.areaM2 > remaining, `Bleed duct too narrow at ${x.toFixed(2)}m`);
+}
+// Two vents, each straight and parallel to its run of the cutout, inside the
+// blade's thickness, and clear of the rail at every angle.
+assert.equal(model.ventPivots.length, 2);
+for (const [i, v] of vents.entries()) {
+  const edge = x => bladeStation(x).trailing, slope = (edge(v.to) - edge(v.from)) / (v.to - v.from);
+  const axis = (ventAxisZ(v.to) - ventAxisZ(v.from)) / (v.to - v.from);
+  assert.ok(Math.abs(Math.atan(slope) - Math.atan(axis)) < .1 * Math.PI / 180, 'Vent must run parallel to the cutout');
+  for (let x = v.from; x <= v.to; x += .05) {
+    assert.ok(ventLip(x) < bladeThickness(x) / 2 && ventRadius(x) < coveRadius(x), `Vent must be embedded at ${x.toFixed(2)}m`);
+    assert.ok(ventAxisZ(x) + ventRadius(x) < bladeStation(x).fullTrailing - slot.railChord - .01, 'Vent must leave the cutout open');
+  }
+  for (const degrees of [-ventLimitDeg, 0, ventLimitDeg]) {
+    model.setVent(degrees); model.group.updateMatrixWorld(true);
+    const out = new THREE.Vector3(0, 0, 1).transformDirection(model.ventPivots[i].matrixWorld);
+    assert.ok(Math.abs(out.y - Math.sin(degrees * Math.PI / 180)) < 1e-9, 'Positive vent angle must turn the exhaust up');
+  }
+}
+// The cove meets the blade edge without a gap.
+const covePoints = model.parts.find(part => part.name === 'Vent cove').geometry.getAttribute('position');
+for (const x of [7.4, 8.5]) {
+  const edge = []; for (let i = 0; i < shell.count; i++) if (Math.abs(shell.getX(i) - x) < 1e-4 && Math.abs(shell.getZ(i) - bladeStation(x).trailing) < 1e-6) edge.push(shell.getY(i));
+  assert.ok(Math.abs(Math.max(...edge) - ventLip(x)) < 1e-5 && Math.abs(Math.min(...edge) + ventLip(x)) < 1e-5, `Cove must meet the blade at ${x}m`);
+}
+assert.ok(Math.abs(covePoints.getY(0) - ventLip(slot.start + .001)) < 1e-6);
+model.setVent(500); assert.equal(model.vent, ventLimitDeg); model.setVent(0); model.group.updateMatrixWorld(true);
 // The slot is empty space all the way through. A ray must still hit either side.
 for (const x of [6.5, 8, 9, 9.9]) {
   const trailing = bladeStation(x).fullTrailing;

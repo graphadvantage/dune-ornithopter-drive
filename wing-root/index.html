@@ -20,6 +20,7 @@
       <button data-view="root" class="selected" aria-pressed="true">Root</button>
       <button data-view="joint">Joint</button>
       <button data-view="tip">Wingtip</button>
+      <button data-view="vent">Vents</button>
       <button data-view="top">Top</button>
       <button id="fit" class="icon-button" title="Fit model" aria-label="Fit the whole model"><svg viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M8 8h8v8H8z"/></svg></button>
     </nav>
@@ -40,6 +41,15 @@
         <button id="fold-action" class="primary-button"><svg viewBox="0 0 24 24"><path d="m5 16 7-8 7 8M5 8v8h14V8"/></svg><span>Stow wing</span><span class="button-meta">3 SEC</span></button>
         <p class="control-note">Hold any intermediate angle to inspect a partial fold.</p>
       </section>
+      <section class="articulation">
+        <div class="section-title"><h3>Tip vents</h3><span id="vent-state">STRAIGHT AFT</span></div>
+        <label class="slider-label" for="vent"><span>Exhaust direction</span><output id="vent-value" for="vent">0°</output></label>
+        <input id="vent" type="range" min="-80" max="80" step="1" value="0" aria-describedby="vent-note">
+        <div class="range-endpoints"><span>Down</span><span>Aft</span><span>Up</span></div>
+        <dl class="area-summary bleed-row"><dt>Bleed valve at the joint</dt><dd id="bleed-state">Open</dd></dl>
+        <div class="check-row"><label><input id="exhaust" type="checkbox" checked>Exhaust streamlines</label></div>
+        <p class="control-note" id="vent-note">Exhaust down pushes the tip up. Folding the joint shuts the bleed path. X-ray shows the duct.</p>
+      </section>
       <section>
         <div class="section-title"><h3>Inspection</h3></div>
         <div class="segmented" role="group" aria-label="Surface display"><button data-material="material" class="selected" aria-pressed="true">Material</button><button data-material="clay">Clay</button><button data-material="xray">X-ray</button></div>
@@ -51,6 +61,7 @@
             <div><dt><i class="material-swatch metal" aria-hidden="true"></i>Wing root</dt><dd>Aluminum / titanium</dd></div>
             <div><dt><i class="material-swatch metal" aria-hidden="true"></i>Wing joint</dt><dd>Aluminum / titanium</dd></div>
             <div><dt><i class="material-swatch carbon" aria-hidden="true"></i>Wing</dt><dd>Carbon fiber</dd></div>
+            <div><dt><i class="material-swatch metal" aria-hidden="true"></i>Bleed duct and vents</dt><dd>Titanium</dd></div>
           </dl>
         </div>
       </section>

@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { createWingAssembly } from './model.js';
+import { ventLimitDeg } from './structure.js';
 
 const $ = selector => document.querySelector(selector);
 const canvas = $('#viewport'), workspace = $('#workspace');
@@ -39,7 +40,7 @@ $('#wing-area').textContent=model.area.planformM2.toFixed(3);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(70,70),new THREE.ShadowMaterial({color:0x465040,opacity:.16}));
 ground.rotation.x=-Math.PI/2;ground.position.y=-.425;ground.receiveShadow=true;scene.add(ground);
 const grid = new THREE.GridHelper(40,80,0xc1c8bb,0xd6d9cf);grid.position.set(4,-.427,0);grid.material.transparent=true;grid.material.opacity=.32;scene.add(grid);
-const viewNames={assembly:'COMPLETE WING / 10.00 M',root:'ROOT CONNECTION',joint:'CLEVIS & FOLDING PIN',tip:'SLOTTED WINGTIP',top:'PLANFORM / TOP VIEW'};
+const viewNames={assembly:'COMPLETE WING / 10.00 M',root:'ROOT CONNECTION',joint:'CLEVIS & FOLDING PIN',tip:'SLOTTED WINGTIP',vent:'PIVOTING TIP VENTS',top:'PLANFORM / TOP VIEW'};
 let currentView='root', fold=0, foldAnimation=null, cameraAnimation=null, width=1, height=1, viewWidth=1;
 let viewReady=false, userNavigated=false;
 const worldPoint=new THREE.Vector3(), projected=new THREE.Vector3();
@@ -50,6 +51,9 @@ const annotationSpecs=[
   {id:'socket',label:'Metal root assembly',detail:'Aluminum / titanium',views:['assembly','top'],side:'left',dy:-55},
   {id:'blade',label:'Wing',detail:'Carbon fiber',views:['assembly','top'],dy:-55},
   {id:'slot',label:'Open trailing-edge slot',detail:'Carbon fiber blade / edge rail',views:['tip','assembly','top'],dy:75},
+  {id:'valve',label:'Bleed shut-off valve',detail:'Closes as the joint folds',views:['joint'],dy:82},
+  {id:'innerVent',label:'Inner vent',detail:'Follows the straight edge',views:['vent'],side:'left',dy:0},
+  {id:'vent',label:'Outer vent',detail:'Follows the tapered edge',views:['vent','tip'],dy:0},
   {id:'tip',label:'Closed tip bridge',detail:'Carbon fiber',views:['tip'],dy:-60}
 ];
 for (const a of annotationSpecs){const el=document.createElement('div');el.className=`annotation${a.side==='left'?' left':''}`;
@@ -69,6 +73,7 @@ function transformedBox(min,max,parent=model.group){parent.updateWorldMatrix(tru
 function viewBounds(name){
   if(name==='root')return transformedBox([-1.16,-.42,-.43],[2.15,.42,.43]);
   if(name==='joint')return transformedBox([-.48,-.18,-.17],[.55,.19,.21]);
+  if(name==='vent')return transformedBox([8.0,-.1,.02],[9.0,.1,.42],model.wing);
   if(name==='tip')return transformedBox([8.25,-.05,-.105],[10.03,.05,.36],model.wing);
   return new THREE.Box3().setFromObject(model.group);
 }
@@ -76,7 +81,7 @@ function frameView(name,immediate=false){
   userNavigated=false;
   model.group.updateMatrixWorld(true);
   const bounds=viewBounds(name),center=bounds.getCenter(new THREE.Vector3());
-  const direction=new THREE.Vector3(...(name==='top'?[0,1,.0001]:name==='tip'?[.24,1.55,1.55]:name==='assembly'?[.3,1.8,2.8]:[1.1,.8,1.9])).normalize();
+  const direction=new THREE.Vector3(...(name==='top'?[0,1,.0001]:name==='vent'?[.95,.8,1.5]:name==='tip'?[.24,1.55,1.55]:name==='assembly'?[.3,1.8,2.8]:[1.1,.8,1.9])).normalize();
   const right=new THREE.Vector3().crossVectors(camera.up,direction).normalize(),up=new THREE.Vector3().crossVectors(direction,right).normalize();
   const tan=Math.tan(THREE.MathUtils.degToRad(camera.fov)/2),tanH=tan*camera.aspect;
   let distance=0;
@@ -98,7 +103,16 @@ function setFold(value){
   $('#fold').value=fold;$('#fold-value').value=`${fold.toFixed(fold%1>.05?1:0)}°`;
   $('#pose-state').textContent=fold<.1?'DEPLOYED':fold>89.9?'STOWED':'PARTIAL FOLD';
   $('#fold-action span').textContent=fold>45?'Unstow wing':'Stow wing';
+  const open=Math.round(model.bleed*100);$('#bleed-state').textContent=open>=100?'Open':open?`${open}% open`:'Closed';
 }
+function setVent(value){
+  model.setVent(Number(value));const degrees=Math.round(model.vent);
+  $('#vent').value=degrees;$('#vent-value').value=`${Math.abs(degrees)}°`;
+  $('#vent-state').textContent=degrees?`EXHAUST ${degrees>0?'UP':'DOWN'}`:'STRAIGHT AFT';
+}
+$('#vent').min=-ventLimitDeg;$('#vent').max=ventLimitDeg;
+$('#vent').addEventListener('input',e=>setVent(e.target.value));
+$('#exhaust').addEventListener('change',e=>model.setExhaust(e.target.checked));
 $('#fold').addEventListener('input',e=>{foldAnimation=null;setFold(e.target.value);});
 $('#fold-action').addEventListener('click',()=>{foldAnimation={started:performance.now(),from:fold,to:fold>45?0:90};});
 document.querySelectorAll('[data-material]').forEach(b=>b.addEventListener('click',()=>{
@@ -146,10 +160,10 @@ function ease(t){return t*t*(3-2*t);}
 function tick(now){
   if(foldAnimation){const t=Math.min(1,(now-foldAnimation.started)/3000);setFold(THREE.MathUtils.lerp(foldAnimation.from,foldAnimation.to,ease(t)));if(t===1)foldAnimation=null;}
   if(cameraAnimation){const t=Math.min(1,(now-cameraAnimation.started)/650),s=ease(t);camera.position.lerpVectors(cameraAnimation.from,cameraAnimation.to,s);controls.target.lerpVectors(cameraAnimation.targetFrom,cameraAnimation.targetTo,s);if(t===1)cameraAnimation=null;}
-  controls.update();model.group.updateMatrixWorld(true);updateAnnotations();
+  controls.update();model.updateExhaust(now/1000);model.group.updateMatrixWorld(true);updateAnnotations();
   renderer.setViewport(0,0,width,height);renderer.clear();renderer.setViewport(0,0,viewWidth,height);renderer.render(scene,camera);
   requestAnimationFrame(tick);
 }
 setFold(0);requestAnimationFrame(()=>{resize();frameView('root',true);viewReady=true;$('#loading').remove();requestAnimationFrame(tick);});
 // Narrow diagnostic surface for geometry and interaction checks, without altering the simulator.
-window.wingRootStudy={model,scene,camera,controls,renderer,setFold,frameView,get state(){return{fold,currentView,span:model.dimensions.span};}};
+window.wingRootStudy={model,scene,camera,controls,renderer,setFold,setVent,frameView,get state(){return{fold,currentView,span:model.dimensions.span};}};

@@ -28,16 +28,29 @@ Material labels follow the requested construction: **wing mount, wing root and j
 
 - **Thickness:** 92mm inside the arm, 112mm where the blade leaves it, 122mm at 2.6m, 92mm at 5m and 18mm at the tip. It was 26–32mm.
 - **Airfoil:** elliptic nose, flat top from 20% to 52% chord, thin tail. The flat top keeps the spar caps at full depth.
-- **Internal spar:** two lengthwise carbon caps, 40mm thick at the root and tapering out by the tip, joined by two shear webs. Skins are ±45° carbon over a honeycomb core. X-ray view shows the spar.
+- **Internal spar:** two lengthwise carbon caps, 40mm thick where the blade leaves the arm, thinning inside the arm to make room for the duct, and tapering out by the tip, joined by two shear webs. Skins are ±45° carbon over a honeycomb core. X-ray view shows the spar.
 
 | Property | Value |
 | --- | --- |
-| Blade mass | 87kg |
+| Blade mass, including bleed duct and vents | 94kg |
 | Root arm mass (hollow titanium, 25mm walls assumed) | 70kg |
-| Inertia about the fold pin, both parts | 1,792kg·m² |
-| First flatwise bending mode | 5.6Hz |
+| Inertia about the fold pin, both parts | 2,212kg·m² |
+| First flatwise bending mode | 4.6Hz |
 
 Peak air load, 2,420kg per wing from the simulator's full climb, uses at most 93% of the caps' assumed 450MPa repeated-bending limit from 1.7m outward. Within the arm the two parts share the load. **Flapping inertia is not covered:** at the simulator's current stroke it exceeds that limit by roughly 20–35 times, and the current stroke would need to slow to about 2Hz. Clevis, pin, bearing and actuator strength, skin buckling, bonded joints and aerodynamic drag of the thicker section are not analysed.
+
+## Bleed air and pivoting tip vents
+
+Two turbofans supply compressor bleed air, cooled by fan air in a heat exchanger. Fan air alone would be cooler but, at about 1.6–4bar, could push only about 15–87kg of thrust per wing through this duct. The bleed air runs through the mount, fold joint, root arm and spar to two vents in the tip cutout. Titanium is assumed throughout.
+
+- **Vents:** one along each straight run of the cutout, 6.17–8.48m and 8.52–9.94m, parallel to its edge. Each is a tube recessed in a cove in the blade edge. The blade tail is thickened there, without changing its chord. Both turn together, 80° up or down from straight aft. The cutout and outer rail remain open.
+- **Shut-off valve:** the fold pin swells into a fixed barrel with a 60 × 56mm window, inside the moving eye. Folding turns the eye's solid wall across the window. The path narrows steadily and is shut from about 62° of fold, so a stowed wing is always shut off.
+- **Duct:** 30–69cm² from the joint to the vents, between the spar caps, then short galleries through the blade tail.
+- **Nozzles:** 0.75mm throat along both vents, 28cm² in total.
+
+The page has an exhaust direction control, a valve readout and animated streamlines. Negative angles point the exhaust down, which pushes the tip up. Streamline curvature, colour and length are illustrative. X-ray shows the duct in orange, turning grey past the joint when the valve shuts.
+
+A rough estimate for 275kg of thrust per wing is 4.4kg/s of air supplied at about 11bar and 180°C. That is about 35kg/s for eight wings. Not analysed: pin and eye strength with the larger bore, heat next to the carbon caps, seals, vent actuator loads, blade twist from the vents, and exhaust striking the outer rail when pointed nearly straight aft.
 
 ## Image review
 
@@ -69,10 +82,10 @@ The shortened names above follow the common `ornithopter-futuristic-helicopter-w
 ## Files and verification
 
 - `model.js`: isolated, metre-scaled geometry and root pivot hierarchy.
-- `structure.js`: blade sections, materials, load check and simulator properties.
+- `structure.js`: blade sections, materials, bleed duct, valve and vent sizes, load check and simulator properties.
 - `viewer.js`: scene, lighting, OrbitControls, camera presets, folding control and reference viewer.
 - `index.html`, `styles.css`: standalone responsive interface.
 - `vendor/`: local Three.js r161 and the same MIT-licensed OrbitControls used by the main app, copied without modifying the originals.
 - `check.mjs`: geometry checks using actual Three.js, without a browser.
 
-Run `node wing-root/check.mjs` to check finite geometry, exact span/chord dimensions, the open tip slot and solid rail, 19 folding positions, wing-to-socket clearance, spar and arm fit, peak air-load margin, and restoration of original materials.
+Run `node wing-root/check.mjs` to check finite geometry, exact span/chord dimensions, the open tip slot and solid rail, 19 folding positions, wing-to-socket clearance, spar and arm fit, peak air-load margin, bleed duct fit, valve closure, vent alignment and clearance, and restoration of original materials.
