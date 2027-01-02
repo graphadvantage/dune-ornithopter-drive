@@ -7,7 +7,7 @@ The page is independent of the flight and eight-wing animation code.
 - Full airframe reference, with original materials, is visible by default.
 - 90 cataloged rigid components include the previously omitted inner tongues,
   bracket cheeks/back plates and fixed center-rib/guide geometry from `Fuz`.
-- 22 sliders control the mirrored pairs, central ramp hinge and tail ramp kick plate. `F-R01 / F-L01`
+- 19 sliders control the mirrored pairs, central ramp hinge and tail ramp kick plate. `F-R01 / F-L01`
   are the shared sliding carriage, `02` the inner swivels and `03` the outer
   sleeves. Subsequent front IDs were shifted by two.
 - Rotational sliders use degrees; the front carriage slide uses physical metres.
@@ -183,3 +183,130 @@ front/rear joint values and never adjust skid positions or the camera. The
 Landed pose and Ramp down preset buttons are re-enabled for the current base.
 `node undercarriage/ramp-transition-check.mjs` verifies both directions, timing,
 independent rear gear, manual values, anchor reset and kick-plate geometry.
+
+`front-sliding-bars.js` attaches the existing paired mounting bars (`Fuz / 128`
+and `129`) to F-R01 / F-L01. Each bracket remains rigid on its bar; both bars
+translate aft along the fixed midline chassis element (`Fuz / 130`). The outer
+chassis rails and upper central spine (`125–127`) also remain fixed. The same
+0–0.5 m paired input carries the complete front branches, with no new slider,
+geometry, baseline changes or automatic camera motion. Existing pose values
+remain valid. Copied JSON includes `frontMountingBarsSlide`. Run
+`node undercarriage/front-sliding-bars-check.mjs` for relative-fit and motion
+checks.
+
+`front-diagonal-actuators.js` corrects only the diagonal actuators: F-06 is
+parented to the skid (F-05), and F-07 is parented to F-06. The F-R06/F-L06 slider
+pivots each rigid actuator about its skid-mounted lower axle. Upper pin hardware
+follows the free end; F-R07/F-L07 rotates that hardware locally without moving
+the lower attachment. The upper end is unconstrained, with no length change or
+automatic linkage solve. Aft braces F-08/F-09 are unchanged. All centers, axes,
+mesh buffers, control values and the parked baseline are retained. Run
+`node undercarriage/front-diagonal-actuators-check.mjs`.
+
+`front-bracket-lift.js` adds **F-R10 / F-L10 — Front bracket lift** between
+F-01 and F-02. It rotates the bracket cheeks/back plate and downstream gear
+in place about the transverse horizontal (X) axis through the existing F-01
+bracket locator.
+Positive values lift both sides; the paired transverse axes use the same
+angle on left and right. Range is exploratory
+±180°, step 0.05°. The mounting bars retain translation-only ownership at F-01,
+so bracket lift does not rotate the bars or the midline chassis. The existing
+locator is used; no separately measured bearing or new geometry is invented.
+
+`front-aft-braces.js` anchors F-08 to the front skid F-05 and carries the free
+upper-seat locator F-09 under F-08. The existing lower-seat center and provisional
+transverse axis are retained. F-08 pivots the brace from the skid; F-09 cannot
+pull the lower end away. This corrects the previous upper-parented brace position
+(including the old F-09 rest-angle influence on that brace); all other zero
+frames and slider values are retained. Both ends are not constrained and no
+closed linkage or strut length change is solved. Existing saved settings load
+with F-10=0. `front-bracket-lift-check.mjs` verifies lift direction, fixed bars,
+brace attachment through mixed inputs, rigid length, reset and JSON migration.
+
+**Stow/Unstow landing gear** loads the supplied flight pose from
+`poses/flight.json` and cycles all front **and rear** controls. The parked
+endpoint remains the approved zero. Ramp, kick plate and anchors are independent
+and retain their current values throughout gear motion; the camera is untouched.
+Front stow first zeros any existing bracket lift, then moves the carriage aft to
+0.45 m and the inner swivel to −90°, folds the lower gear, and finally lifts the
+bracket to 14°. Small final swivel trims align the front link and main strut
+with the midline in plan (F-R02 about −92.0271°, F-R03 about 112.4010°). Unstow
+zeros lift before moving the carriage forward, then unfolds to the parked zero.
+Rear joints interpolate to every supplied flight value and back to parked zero.
+Buttons and manual controls are locked during a cycle, and copied settings show
+the actual current pose. The exact original supplied flight export is retained.
+
+Alignment is checked using the F-02→F-03 and F-03→F-04 center lines: right-side
+cross-track error is below 0.002 mm; mirrored left source geometry retains up to
+0.814 mm of cross-track error. The static catalog is not perfectly symmetric.
+No measured pivots or axes are rewritten to hide that discrepancy. A full 3D
+alignment would change bracket lift to about −4.74° and increase the front gear's
+vertical envelope from roughly 0.84 m to 1.57 m, so the requested 14° lift is kept.
+
+`front-strut-slides.js` constrains the diagonal-actuator and aft-brace upper
+pins to hidden paths inside the main strut. The diagonal rail starts in the
+lower third of the casing; the aft brace has a separate rail curving upward
+toward the strut root. There is no visible rail mesh. Both lower attachments
+remain fixed to their skid pivots, and the upper pin heads follow the strut's
+orientation so they stay enclosed. The aft brace retains its original length.
+The diagonal actuator telescopes its shaft by up to approximately 144 mm during
+the supplied stow/unstow cycle; its pin heads and shaft cross-section are not
+scaled. Only derived render buffers change; the source asset is untouched.
+The constrained F-06/F-08 angles have no separate panel inputs. Saved pose
+values, other joints, rear motion, ramp and camera settings are retained.
+`front-strut-slides-check.mjs` samples both full transitions and checks enclosure,
+connected endpoints, rigid aft-brace length, continuity and source preservation.
+The earlier approximate `front-actuator-guides.js` fit remains only for legacy
+pose compatibility; it does not control the active internal sliding paths.
+
+Rear gear uses the prior simultaneous eased interpolation: every rear joint
+moves from its current setting to the flight or parked endpoint over the full
+cycle. The experimental drop-then-splay clearance phase has been removed.
+Front sequencing, endpoints, ramp independence and camera behavior are unchanged.
+
+The supplied **cargo-drop pose** is archived verbatim in `poses/cargo-drop.json`,
+relative to `ramp-down-base-3`. Landing gear remains stowed, with H-01/H-02 at
+0° (ramp and kick plate down), A-01/A-04 at 0° and A-03 at 20°, exactly as
+provided. It is a separate named pose; it does not replace the parked zero or
+flight export, or change the existing transition paths. Validate with
+`node undercarriage/cargo-drop-check.mjs`.
+
+**Cargo drop/close** now toggles a smooth transition to the supplied cargo-drop
+pose and back to the closed flight ramp settings. If the landing gear is not
+fully stowed, it runs the existing complete front/rear stow sequence first.
+Ramp movement then lasts 4.5 seconds, with the kick plate held folded until
+H-01 reaches −13° on opening, and folded to 130° by −13° on closing. The tail
+hook stays at zero. Cargo A-03 stays at the supplied 20°; A-04 follows the
+supplied open/closed settings. Gear remains stowed during ramp motion, and the
+camera is unchanged. All motion buttons share the animation lock. Validate
+with `node undercarriage/cargo-transition-check.mjs` (exact cargo endpoint,
+closed endpoint, gear-first preparation and hook/kick-plate sequencing).
+
+The cut ramp hull renders front faces only, matching the authored airframe's
+surface convention. Opposing cut caps coincide at closure and no longer render
+both front and back faces into the same depth. Fixed enclosing flanges use a
+cloned, front-sided material with a small polygon depth bias to stabilize seams
+against the surrounding airframe. Geometry, UVs, collision clearances and all
+joint motions remain unchanged; the shared airframe material is not mutated.
+
+The ramp's exposed aft end now has a closing face following its six-edge
+contour, built as two bands (four triangles) so the existing bend and taper
+are retained. It belongs only to the moving ramp and closes the opening left
+at the kick-plate partition; the kick plate and source mesh remain untouched.
+The geometry check verifies every aft-end edge is paired, with no open end
+edges or duplicate cap faces.
+
+The standalone viewport now uses logarithmic depth to improve close-surface
+precision across its zoom range. Rejoined flanges retain their localized
+polygon bias, with an equivalent small fragment-depth bias for logarithmic
+rendering. This prevents the surrounding authored airframe from competing
+with the rejoined flange surfaces. Shader compilation and the capped ramp
+were checked in the browser; saved joint settings and all motion are retained.
+
+The panel omits unused element inputs: upper-fastener spin F-R07/F-L07 and
+locator-only aft-brace upper seat F-R09/F-L09. `element-inputs.js` determines
+which controls affect structural mesh components, including parent joints such
+as rear splay that own no mesh directly. The panel shows 19 paired/central
+controls; the rig retains all 23 controls internally for saved poses, animation
+and compatibility. Constraint-driven F-R06/F-L06 and F-R08/F-L08 angles are
+also hidden. Joint markers and reference geometry remain available.

@@ -1,4 +1,5 @@
 import * as THREE from '../wing-root/vendor/three.module.js';
+import {createFrontStrutSlideRig} from './front-strut-slides.js?v=internal-seat-slides-1';
 
 export const storageKey='undercarriage.pose.v1';
 const rounded=n=>Math.round(n*10000)/10000||0;
@@ -58,7 +59,7 @@ export function poseSnapshot(report,values){
   const cleaned=cleanPose(report,values);
   return {version:1,catalogVersion:report.version,sourceAsset:report.preparedAssetSha256,
     frame:report.poseRig.zeroReference?'joint-local deltas from approved zero pose':'joint-local deltas from authored ground rest',...(report.poseRig.zeroReference?{zeroReference:report.poseRig.zeroReference}:{}),translationUnits:'m',rotationUnits:'deg',
-    pairedControls:true,frontSlidesCoupled:true,...(report.poseRig.rearLegSplay?{rearLegSplay:true}:{}),...(report.poseRig.rearSlidesCoupled?{rearSlidesCoupled:true}:{}),...(report.poseRig.rearSparUnitsFixed?{rearSparUnitsFixed:true}:{}),closedLinkagesSolved:false,
+    pairedControls:true,frontSlidesCoupled:true,...(report.poseRig.frontUpperSeatsOnStrut?{frontUpperSeatsOnStrut:true}:{}),...(report.poseRig.frontBracketLift?{frontBracketLift:true}:{}),...(report.poseRig.frontAftBracesSkidAnchored?{frontAftBracesSkidAnchored:true}:{}),...(report.poseRig.frontDiagonalActuatorsSkidAnchored?{frontDiagonalActuatorsSkidAnchored:true}:{}),...(report.poseRig.frontMountingBarsSlide?{frontMountingBarsSlide:true}:{}),...(report.poseRig.rearLegSplay?{rearLegSplay:true}:{}),...(report.poseRig.rearSlidesCoupled?{rearSlidesCoupled:true}:{}),...(report.poseRig.rearSparUnitsFixed?{rearSparUnitsFixed:true}:{}),closedLinkagesSolved:false,
     pairMap:Object.fromEntries(pairControls(report).filter(p=>p.mirrorId).map(p=>[p.id,{mirror:p.mirrorId,factor:p.factor}])),
     joints:Object.fromEntries(report.joints.map(j=>[j.id,{value:cleaned[j.id],unit:j.manualControl.unit,
       axis:j.manualControl.axis,axisSource:j.manualControl.axisSource,parent:j.manualControl.parent}]))};
@@ -83,6 +84,7 @@ export function createPoseRig(report){
     const node=nodes.get(j.id);node.userData.restPosition=new THREE.Vector3(...j.centerLocal).sub(new THREE.Vector3(...parentAt));
     node.position.copy(node.userData.restPosition);parentNode.add(node);
   }
+  const strutSlides=createFrontStrutSlideRig(report,nodes);
   let values=zeroPose(report);
   function apply(next){
     values=cleanPose(report,next);
@@ -94,6 +96,7 @@ export function createPoseRig(report){
       else node.quaternion.setFromAxisAngle(axis,THREE.MathUtils.degToRad(actual));
     }
     group.updateMatrixWorld(true);
+    strutSlides.apply();group.updateMatrixWorld(true);
   }
   function setValue(id,value){
     const j=specs.get(id);if(!j||!Number.isFinite(value))throw new Error(`Invalid control ${id}`);
@@ -106,8 +109,10 @@ export function createPoseRig(report){
     else if(fixedFrames.has(owner))fixedFrames.get(owner).add(mesh);
     else {
       const node=nodes.get(owner);if(!node)throw new Error(`Missing motion owner ${owner}`);
-      node.add(mesh);mesh.position.set(...specs.get(owner).centerLocal).negate();
+      const rod=strutSlides.rodParents.get(`${component.object}/${component.component}`);
+      (rod??node).add(mesh);mesh.position.set(...specs.get(owner).centerLocal).negate();
+      strutSlides.bind(mesh,component);
     }
   }
-  return {group,nodes,fixedFrames,controls,attach,apply,setValue,get values(){return {...values};},snapshot:()=>poseSnapshot(report,values)};
+  return {group,nodes,fixedFrames,controls,attach,apply,setValue,strutSlides,get values(){return {...values};},snapshot:()=>poseSnapshot(report,values)};
 }

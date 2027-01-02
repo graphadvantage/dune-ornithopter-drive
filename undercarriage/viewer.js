@@ -2,18 +2,26 @@ import * as THREE from '../wing-root/vendor/three.module.js';
 import { OrbitControls } from '../wing-root/vendor/OrbitControls.js';
 import {loadAirframe} from '../eight-wing/airframe.js';
 import {catalogGeometry} from './mesh-components.js';
+import {withFrontStrutSlides} from './front-strut-slides.js?v=internal-seat-slides-1';
+import {elementInputs} from './element-inputs.js?v=internal-seat-slides-1';
 import {parseControlValue,formatControlValue,rangeStep} from './control-values.js';
-import {createPoseRig,readPose,storageKey,zeroPose,withZeroReference} from './pose.js?v=ramp-transition-2';
-import {withRearLegSplay} from './rear-leg-splay.js?v=ramp-transition-2';
-import {withRearSparUnits} from './rear-spar-units.js?v=ramp-transition-2';
-import {narrowKickPlate} from './kick-plate.js?v=ramp-transition-2';
-import {createRampMotion} from './ramp.js?v=ramp-transition-2';
-import {splitRampHull,flangeReferenceDegrees} from './ramp-hull.js?v=between-spars-1';
+import {createPoseRig,readPose,storageKey,zeroPose,withZeroReference} from './pose.js?v=internal-seat-slides-1';
+import {withFrontBracketLift} from './front-bracket-lift.js?v=internal-seat-slides-1';
+import {withFrontAftBraces} from './front-aft-braces.js?v=internal-seat-slides-1';
+import {withFrontDiagonalActuators} from './front-diagonal-actuators.js?v=internal-seat-slides-1';
+import {withFrontSlidingBars} from './front-sliding-bars.js?v=internal-seat-slides-1';
+import {withRearLegSplay} from './rear-leg-splay.js?v=internal-seat-slides-1';
+import {withRearSparUnits} from './rear-spar-units.js?v=internal-seat-slides-1';
+import {narrowKickPlate} from './kick-plate.js?v=internal-seat-slides-1';
+import {createCargoDropMotion} from './cargo-drop.js?v=internal-seat-slides-1';
+import {createLandingGearMotion} from './landing-gear.js?v=internal-seat-slides-1';
+import {createRampMotion} from './ramp.js?v=internal-seat-slides-1';
+import {splitRampHull,flangeReferenceDegrees} from './ramp-hull.js?v=internal-seat-slides-1';
 
 // Separate manual posing page. Nothing here imports or changes the flight,
 // wing-stow, carriage, airflow, or animation code.
 const $=s=>document.querySelector(s),canvas=$('#viewport'),host=$('#scene');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,logarithmicDepthBuffer:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
@@ -31,9 +39,9 @@ canvas.style.cursor='grab';
 controls.addEventListener('start',()=>{canvas.style.cursor='grabbing';});
 controls.addEventListener('end',()=>{canvas.style.cursor='grab';});
 const meshes=[],markers=[],body=new THREE.Group(),root=new THREE.Group();scene.add(root,body);
-let rig,rampMotion,landedPose,rampAnimation=null,storageAvailable=true;
+let rig,rampMotion,gearMotion,cargoMotion,landedPose,rampAnimation=null,gearAnimation=null,cargoAnimation=null,storageAvailable=true;
 const sliderInputs=new Map(),valueInputs=new Map(),rows=new Map();
-let report,assembly='all',view='oblique',selected=null,isolated=null;
+let report,panelPairs=[],assembly='all',view='oblique',selected=null,isolated=null;
 const palette={Fuz:0x889aa5,nose_gear_R:0x809eaa,nose_gear_L:0x9aadb4,Back_Gear:0xb0a48d,apparel:0x9dac98};
 const componentColor=c=>c.displayColor?Number.parseInt(c.displayColor.slice(1),16):palette[c.object];
 const airframeStyleKey='undercarriage.airframe-style.v1';
@@ -125,14 +133,14 @@ function addSlider(pair){
   reset.onclick=()=>{rig.setValue(j.id,0);if(selected)select(selected);saveSettings();};
   line.append(input,valueBox,reset);row.append(button,line);
   if(pair.mirrorId||control.axisSource==='provisional'||control.coupling||j.status==='hardware_pin'){
-    const note=document.createElement('p');note.className='joint-note';note.textContent=control.coupling==='rear-ramp-slide'?'Carries B-R01 / B-L01 forward parallel to ramp · linked R/L':control.coupling?'Shared U-carriage · linked R/L · aft +Z':control.axisSource==='provisional'?(j.visualAssembly==='B-07'?'Proposed splay axis · existing clevis center':'Provisional transverse axis · manual fit'):j.status==='hardware_pin'?'Hardware pin · motion assignment provisional':`Mirrored L/R · left = ${pair.factor<0?'−':''}right`;row.append(note);
+    const note=document.createElement('p');note.className='joint-note';note.textContent=control.coupling==='rear-ramp-slide'?'Carries B-R01 / B-L01 forward parallel to ramp · linked R/L':control.coupling?'Shared U-carriage · linked R/L · aft +Z':control.axisSource==='provisional'?(j.visualAssembly==='B-07'?'Proposed splay axis · existing clevis center':j.visualAssembly==='F-10'?'Horizontal bracket lift axis · transverse':'Provisional transverse axis · manual fit'):j.status==='hardware_pin'?'Hardware pin · motion assignment provisional':`Mirrored L/R · left = ${pair.factor<0?'−':''}right`;row.append(note);
   }
   input.addEventListener('input',()=>{const raw=Number(input.value),next=input.step==='any'?control.min+Math.round((raw-control.min)/control.step)*control.step:raw;applyValue(next);});
   input.addEventListener('keydown',event=>{if(input.step==='any'&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();applyValue(rig.values[j.id]+(['ArrowLeft','ArrowDown'].includes(event.key)?-1:1)*control.step);}});
   rows.set(j.id,row);sliderInputs.set(j.id,input);valueInputs.set(j.id,value);$('#pose-controls').append(row);
 }
 function renderSettings(){
-  for(const pair of rig.controls){
+  for(const pair of panelPairs){
     const j=pair.joint,value=rig.values[j.id],input=sliderInputs.get(j.id),field=valueInputs.get(j.id);
     input.step=rangeStep(value,j.manualControl);input.value=String(value);
     if(document.activeElement!==field)field.value=formatControlValue(value,j.manualControl.kind);
@@ -146,11 +154,12 @@ function saveSettings(){
   if(storageAvailable){try{localStorage.setItem(storageKey,$('#pose-json').value);$('#save-status').textContent='Saved in this browser. Tell me when the settings are ready.';}catch{storageAvailable=false;$('#save-status').textContent='Browser storage unavailable. Use Copy settings to keep this pose.';}}
 }
 async function init(){
-  const responses=await Promise.all([fetch('../eight-wing/catalog/undercarriage.json'),fetch('../meshes/eight-wing/airframe.json'),fetch('./poses/zero-base.json')]);
+  const responses=await Promise.all([fetch('../eight-wing/catalog/undercarriage.json'),fetch('../meshes/eight-wing/airframe.json'),fetch('./poses/zero-base.json'),fetch('./poses/flight.json'),fetch('./poses/cargo-drop.json')]);
   if(responses.some(r=>!r.ok))throw new Error('Local mesh or catalog is missing. See catalog notes for the preparation command.');
-  const [catalog,data,baseline]=await Promise.all(responses.map(r=>r.json()));report=withZeroReference(withRearLegSplay(withRearSparUnits(catalog)),baseline,'ramp-down-base-3');
+  const [catalog,data,baseline,flight,cargo]=await Promise.all(responses.map(r=>r.json()));report=withZeroReference(withFrontBracketLift(withFrontAftBraces(withFrontDiagonalActuators(withFrontSlidingBars(withRearLegSplay(withRearSparUnits(catalog)))))),baseline,'ramp-down-base-3');report=withFrontStrutSlides(report,data);
   landedPose=zeroPose(report);
   if(!landedPose)throw new Error('Landed pose does not match the local catalog.');
+  gearMotion=createLandingGearMotion(report,flight);cargoMotion=createCargoDropMotion(report,flight,cargo,gearMotion);
   rampMotion=createRampMotion(report);landedPose=rampMotion.landedPose;
   root.scale.setScalar(report.frame.metresPerLocalUnit);body.scale.copy(root.scale);
   rig=createPoseRig(report);rig.apply(zeroPose(report));root.add(rig.group);
@@ -172,7 +181,21 @@ async function init(){
         renderPart=split.ramp;renderIndices=split.ramp.indices;
         renderSpec={...spec,role:'true recessed ramp hull',vertexCount:split.ramp.positions.length/3,
           boundsLocal:split.ramp.bounds,boundsM:split.ramp.bounds.map(p=>p.map(v=>v*report.frame.metresPerLocalUnit))};
-        const flange=new THREE.Mesh(geometry(split.flanges),referenceMaterials[part.material]);
+        // Rejoined flanges can meet the authored fuselage at coplanar seams.
+        // Bias only their depth, leaving all geometry and poses untouched.
+        const flangeMaterial=referenceMaterials[part.material].clone();
+        flangeMaterial.side=THREE.FrontSide;flangeMaterial.polygonOffset=true;
+        flangeMaterial.polygonOffsetFactor=-1;flangeMaterial.polygonOffsetUnits=-2;
+        // Fragment-written logarithmic depth needs its own small seam bias.
+        // This affects depth only; vertices, UVs and articulation stay intact.
+        flangeMaterial.onBeforeCompile=shader=>{
+          shader.fragmentShader=shader.fragmentShader.replace('#include <logdepthbuf_fragment>',`#include <logdepthbuf_fragment>
+#if defined(USE_LOGDEPTHBUF) && defined(USE_LOGDEPTHBUF_EXT)
+  gl_FragDepthEXT = max(0.0, gl_FragDepthEXT - 0.000002);
+#endif`);
+        };
+        flangeMaterial.customProgramCacheKey=()=>'ramp-flange-depth-v2';
+        const flange=new THREE.Mesh(geometry(split.flanges),flangeMaterial);
         flange.name='Fixed airframe enclosing flanges';
         const h=report.joints.find(j=>j.id==='H-01'),at=new THREE.Vector3(...h.centerLocal);
         flange.quaternion.setFromAxisAngle(new THREE.Vector3(...h.manualControl.axis).normalize(),THREE.MathUtils.degToRad(flangeReferenceDegrees));
@@ -183,7 +206,10 @@ async function init(){
         const narrowed=narrowKickPlate(part,indices,report.joints.find(j=>j.id==='H-02').centerLocal);
         renderPart=narrowed.part;renderSpec={...spec,boundsLocal:renderPart.bounds,boundsM:renderPart.bounds.map(p=>p.map(v=>v*report.frame.metresPerLocalUnit))};
       }
-      const mesh=new THREE.Mesh(geometry(renderPart,renderIndices),new THREE.MeshStandardMaterial({color:componentColor(renderSpec),roughness:.65,metalness:.2,side:THREE.DoubleSide}));
+      const mesh=new THREE.Mesh(geometry(renderPart,renderIndices),new THREE.MeshStandardMaterial({color:componentColor(renderSpec),roughness:.65,metalness:.2,
+        // Opposing cut caps coincide at closure; cull their backs so only one
+        // face can render at the seam instead of fighting for the same depth.
+        side:part.name==='apparel'&&spec.component===0?THREE.FrontSide:THREE.DoubleSide}));
       if(part.name==='apparel'&&spec.component===41)mesh.geometry.computeVertexNormals();
       mesh.geometry.boundingBox=new THREE.Box3(new THREE.Vector3(...renderSpec.boundsLocal[0]),new THREE.Vector3(...renderSpec.boundsLocal[1]));
       mesh.userData.component=renderSpec;rig.attach(mesh,renderSpec);meshes.push(mesh);loaded++;
@@ -200,11 +226,12 @@ async function init(){
     rig.nodes.get(j.id).add(marker);markers.push(marker);
 
   }
-  for(const pair of rig.controls)addSlider(pair);
+  panelPairs=elementInputs(report);
+  for(const pair of panelPairs)addSlider(pair);
   const floor=Math.min(...report.components.map(c=>c.boundsM[0][1]));
   const grid=new THREE.GridHelper(30,30,0xa4b0bc,0xd3dbe2);grid.position.y=floor;scene.add(grid);
-  $('#status').textContent=`${meshes.length} components · ${rig.controls.length} controls · Drag to orbit · Right / Shift-drag to pan · Scroll to zoom`;
-  rig.group.updateMatrixWorld(true);applyAirframeStyle();sync();renderSettings();fit();
+  $('#status').textContent=`${meshes.length} components · ${panelPairs.length} controls · Drag to orbit · Right / Shift-drag to pan · Scroll to zoom`;
+  rig.apply(rig.values);applyAirframeStyle();sync();renderSettings();fit();
   $('#toggle-ramp').disabled=false;$('#landed-pose').disabled=false;$('#ramp-down-pose').disabled=false;
   $('#ramp-status').textContent='Parked zero pose · ramp motion independent of landing gear.';
 }
@@ -233,18 +260,30 @@ window.addEventListener('blur',()=>{down=null;});
 $('#copy-pose').onclick=async()=>{saveSettings();try{await navigator.clipboard.writeText($('#pose-json').value);$('#save-status').textContent='Settings copied.';}catch{$('#pose-json').focus();$('#pose-json').select();$('#save-status').textContent='Settings selected. Copy to keep this pose.';}};
 $('#reset-pose').onclick=()=>{if(!rig)return;rig.apply(zeroPose(report));if(selected)select(selected);saveSettings();};
 function lockPoseControls(locked){
-  for(const element of document.querySelectorAll('#pose-controls input,#pose-controls button,#reset-pose,#landed-pose,#ramp-down-pose,#toggle-ramp'))element.disabled=locked;
+  for(const element of document.querySelectorAll('#pose-controls input,#pose-controls button,#reset-pose,#landed-pose,#ramp-down-pose,#toggle-ramp,#toggle-gear,#toggle-cargo'))element.disabled=locked;
 }
-$('#landed-pose').onclick=()=>{if(!rig||rampAnimation)return;rig.apply(landedPose);if(selected)select(selected);saveSettings();$('#ramp-status').textContent='Landed pose restored.';};
-$('#ramp-down-pose').onclick=()=>{if(!rig||rampAnimation)return;rig.apply(zeroPose(report));if(selected)select(selected);saveSettings();$('#ramp-status').textContent='Ramp down · parked landing gear unchanged.';};
+$('#landed-pose').onclick=()=>{if(!rig||rampAnimation||gearAnimation||cargoAnimation)return;rig.apply(landedPose);if(selected)select(selected);saveSettings();$('#ramp-status').textContent='Landed pose restored.';};
+$('#ramp-down-pose').onclick=()=>{if(!rig||rampAnimation||gearAnimation||cargoAnimation)return;rig.apply(zeroPose(report));if(selected)select(selected);saveSettings();$('#ramp-status').textContent='Ramp down · parked landing gear unchanged.';};
 $('#toggle-ramp').onclick=()=>{
-  if(!rampMotion||rampAnimation)return;
+  if(!rampMotion||rampAnimation||gearAnimation||cargoAnimation)return;
   const lower=Math.abs(rig.values['H-01'])>.001||Math.abs(rig.values['H-02'])>.001;
   try{
     const transition=rampMotion.createTransition(rig.values,lower);
     rampAnimation={...transition,start:performance.now(),lower};lockPoseControls(true);
     $('#ramp-status').textContent=lower?'Lowering ramp, kick plate and anchor spikes…':'Raising ramp, kick plate and anchor spikes…';
   }catch(error){$('#ramp-status').textContent=error.message;}
+};
+$('#toggle-gear').onclick=()=>{
+  if(!gearMotion||rampAnimation||gearAnimation||cargoAnimation)return;
+  const stow=!gearMotion.isStowed(rig.values);
+  gearAnimation={...gearMotion.createTransition(rig.values,stow),start:performance.now()};
+  lockPoseControls(true);$('#gear-status').textContent=stow?'Stowing landing gear…':'Unstowing landing gear…';
+};
+$('#toggle-cargo').onclick=()=>{
+  if(!cargoMotion||rampAnimation||gearAnimation||cargoAnimation)return;
+  const drop=!cargoMotion.isOpen(rig.values);
+  cargoAnimation={...cargoMotion.createTransition(rig.values,drop),start:performance.now()};
+  lockPoseControls(true);$('#cargo-status').textContent=drop?'Preparing cargo drop…':'Closing cargo ramp…';
 };
 init().catch(error=>{$('#status').textContent=error.message;console.error(error);});
 function render(){
@@ -256,6 +295,24 @@ function render(){
       const lower=rampAnimation.lower;rampAnimation=null;lockPoseControls(false);
       if(selected)select(selected);saveSettings();
       $('#ramp-status').textContent=lower?'Ramp lowered · parked landing gear unchanged.':'Ramp raised · parked landing gear unchanged.';
+    }
+  }
+  if(gearAnimation){
+    const elapsed=performance.now()-gearAnimation.start;
+    rig.apply(gearAnimation.at(elapsed));renderSettings();
+    if(elapsed>=gearAnimation.duration){
+      const stowed=gearAnimation.stow;gearAnimation=null;lockPoseControls(false);
+      if(selected)select(selected);saveSettings();
+      $('#gear-status').textContent=stowed?'Landing gear stowed.':'Landing gear unstowed · parked stance.';
+    }
+  }
+  if(cargoAnimation){
+    const elapsed=performance.now()-cargoAnimation.start;
+    rig.apply(cargoAnimation.at(elapsed));renderSettings();
+    if(elapsed>=cargoAnimation.duration){
+      const drop=cargoAnimation.drop;cargoAnimation=null;lockPoseControls(false);
+      if(selected)select(selected);saveSettings();
+      $('#cargo-status').textContent=drop?'Cargo-drop pose · gear stowed, ramp open.':'Cargo ramp closed · gear stowed.';
     }
   }
   controls.update();renderer.render(scene,camera);

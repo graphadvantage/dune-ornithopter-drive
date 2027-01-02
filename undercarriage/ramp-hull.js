@@ -57,6 +57,7 @@ export function splitRampHull(part,triangleIndices){
     }
   }
   capRampSplit(ramp,flanges);
+  closeRampAftEnd(ramp);
   for(const mesh of [ramp,flanges]){
     if(!mesh.uv.length)delete mesh.uv;
     mesh.bounds=[0,1].map(high=>[0,1,2].map(axis=>mesh.positions.reduce((best,v,i)=>i%3===axis?(high?Math.max(best,v):Math.min(best,v)):best,high?-Infinity:Infinity)));
@@ -131,4 +132,31 @@ function capRampSplit(ramp,flanges){
   }
   const front=boundaryEdges(ramp,p=>Math.abs(u(p)-profile[0][0])<1e-7);
   for(const loop of loopsFromEdges(front))for(const triangle of triangulate(loop,p=>[p[0],p[1]]))cap(triangle,[0,frontSlope,-1]);
+}
+
+// The kick-plate partition exposes the ramp's aft section. Close its existing
+// six-edge contour with two bands, preserving the measured bend in that end.
+function closeRampAftEnd(ramp){
+  const hingeZ=4.0178111;
+  const edges=boundaryEdges(ramp,p=>p[2]>=hingeZ-1e-7);
+  const contours=loopsFromEdges(edges);
+  ramp.aftEndCapTriangles=0;
+  for(const contour of contours){
+    const rows=[];
+    for(const p of contour){let row=rows.find(row=>Math.abs(row[0][1]-p[1])<1e-7);if(row)row.push(p);else rows.push([p]);}
+    rows.sort((a,b)=>b[0][1]-a[0][1]);
+    if(rows.length<2||rows.some(row=>row.length!==2))throw new Error('Unexpected ramp aft-end contour.');
+    for(const row of rows)row.sort((a,b)=>a[0]-b[0]);
+    for(let i=0;i<rows.length-1;i++){
+      const [tl,tr]=rows[i],[bl,br]=rows[i+1];
+      for(let triangle of [[tl,bl,br],[tl,br,tr]]){
+        const [a,b,c]=triangle,ab=b.map((v,j)=>v-a[j]),ac=c.map((v,j)=>v-a[j]);
+        let n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];
+        if(n[2]<0){triangle=[a,c,b];n=n.map(v=>-v);}
+        const length=Math.hypot(...n);n=n.map(v=>v/length);
+        emit(ramp,triangle.map(p=>({p,n,uv:[p[0]+.5,-p[1]]})),null);
+        ramp.aftEndCapTriangles++;
+      }
+    }
+  }
 }

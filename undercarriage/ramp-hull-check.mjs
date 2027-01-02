@@ -57,3 +57,16 @@ for(const angle of [-20,0,20]){
   }
 }
 console.log(`PASS: ${sourceAreas.size} source faces conserved without alteration/loss; UV interpolation; finite capped cut surfaces (${ramp.indices.length/3} hull / ${flanges.indices.length/3} flanges); 5mm source-frame clearance between the two-cutout spars; kick plate, tail hook and spikes remain ramp-borne.`);
+
+assert.equal(ramp.aftEndCapTriangles,4,'Ramp aft end should have two closed face bands');
+// Every pre-existing aft-end edge now has a matching cap edge. Ignore forward
+// cut-seam T junctions; this checks the actual exposed end, including its bend.
+const edges=new Map(),key=p=>p.map(v=>v.toFixed(6)).join(',');
+for(let i=0;i<ramp.positions.length;i+=9){
+ const p=[0,1,2].map(j=>ramp.positions.slice(i+j*3,i+j*3+3));
+ for(let j=0;j<3;j++){const a=p[j],b=p[(j+1)%3];if(a[2]<4.017811-1e-7||b[2]<4.017811-1e-7)continue;
+  const id=[key(a),key(b)].sort().join('|');edges.set(id,(edges.get(id)??0)+1);
+ }
+}
+assert.ok([...edges.values()].every(count=>count===2),'Ramp end still has an open or overlapping edge');
+console.log('PASS: exposed aft end capped across its full six-edge contour, with correct two-band curvature and no remaining open end edges.');
