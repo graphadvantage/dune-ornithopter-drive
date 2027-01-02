@@ -138,16 +138,18 @@ function trim(forward, climb) {
   const up = w + drag * sin - lift * cos, along = Math.sign(forward) * (drag * cos + lift * sin);
   return { lift, drag, up, along };
 }
+// pitchDeg/yawDeg are exhaust-vector deflections, not aircraft attitude angles.
 // Force of the tail nozzle on the craft and its turning moments. Exhaust turned
 // up pushes the tail down, so the nose rises; exhaust turned right swings the nose right.
-export function tailForces(pitchDeg = 0, yawDeg = 0) {
-  const pitch = clamp(pitchDeg, -c.tailLimitDeg, c.tailLimitDeg) * Math.PI / 180, yaw = clamp(yawDeg, -c.tailLimitDeg, c.tailLimitDeg) * Math.PI / 180;
+export function tailForces(pitchDeg = 0, yawDeg = 0, limitDeg = c.tailLimitDeg) {
+  const limit = clamp(limitDeg, 0, 90);
+  const pitch = clamp(pitchDeg, -limit, limit) * Math.PI / 180, yaw = clamp(yawDeg, -limit, limit) * Math.PI / 180;
   const upKg = -c.tailJetKg * Math.sin(pitch), sideKg = -c.tailJetKg * Math.cos(pitch) * Math.sin(yaw);
   return { forwardKg: c.tailJetKg * Math.cos(pitch) * Math.cos(yaw), upKg, sideKg,
     pitchMomentKnm: -upKg * g * c.tailArmMeters / 1000, yawMomentKnm: -sideKg * g * c.tailArmMeters / 1000 };
 }
 
-export function solveJetWing(forwardCommand, climbCommand, { frequencyHz = null, tipLimitMps = 340, balancing = true, tailPitchDeg = 0, tailYawDeg = 0 } = {}) {
+export function solveJetWing(forwardCommand, climbCommand, { frequencyHz = null, tipLimitMps = 340, balancing = true, tailPitchDeg = 0, tailYawDeg = 0, tailLimitDeg = c.tailLimitDeg } = {}) {
   const f = clamp(forwardCommand, -1, 1), v = clamp(climbCommand, -1, 1);
   const wanted = [f * (f < 0 ? c.maxReverseMps : c.maxForwardMps), v * c.maxVerticalMps];
   const scale = Math.min(1, tipLimitMps / (Math.hypot(...wanted) || 1));
@@ -162,7 +164,7 @@ export function solveJetWing(forwardCommand, climbCommand, { frequencyHz = null,
   // Open the vents aft only as far as the craft needs forward thrust.
   const cycle = (samples = 48) => Array.from({ length: samples }, (_, i) => sampleJetWing(point, i / samples * 2 * Math.PI));
   const mean = (list, key) => list.reduce((a, s) => a + s[key], 0) / list.length;
-  const tail = tailForces(tailPitchDeg, tailYawDeg), alongKg = t.along / g - tail.forwardKg;
+  const tail = tailForces(tailPitchDeg, tailYawDeg, tailLimitDeg), alongKg = t.along / g - tail.forwardKg;
   point.tipAftShare = 1;
   const aftRoom = mean(cycle(), 'aftKg') * c.wings;
   point.tipAftShare = aftRoom > 0 ? clamp(alongKg / aftRoom, 0, 1) : 0;

@@ -98,3 +98,16 @@ test("the tail nozzle turns the nose the way the control says", () => {
   assert.ok(Math.abs(rest.pitchMomentKnm) + Math.abs(rest.yawMomentKnm) === 0 && rest.forwardKg === jetCraft.tailJetKg);
   for (const t of [up, right]) near(Math.hypot(t.forwardKg, t.upKg, t.sideKg), jetCraft.tailJetKg, 1e-9, "Tail thrust");
 });
+
+test("full simulation can vector the tail to 20 degrees without changing the reference page's default stop", () => {
+  assert.equal(jetCraft.tailLimitDeg, 30);
+  const tail = tailForces(20, -20, 20), r = 20 * Math.PI / 180;
+  near(tail.upKg, -jetCraft.tailJetKg * Math.sin(r), 1e-9, "20 degree pitch");
+  near(tail.sideKg, jetCraft.tailJetKg * Math.cos(r) * Math.sin(r), 1e-9, "20 degree yaw");
+  near(Math.hypot(tail.forwardKg, tail.upKg, tail.sideKg), jetCraft.tailJetKg, 1e-9, "Tail thrust magnitude");
+  assert.deepEqual(tailForces(90, -90, 20), tail, "New angular stop clamps at 20 degrees");
+  assert.deepEqual(tailForces(70, -70), tailForces(30, -30), "Original 30 degree default retained");
+  const point = solveJetWing(0.6, 0.2, { tailPitchDeg: 20, tailYawDeg: -20, tailLimitDeg: 20 });
+  assert.deepEqual(point.tail, tail, "Solver actually applies the full requested angles");
+  assert.ok([point.bodyJetKg, point.engineThrustKg, point.jetTiltDeg, point.frequencyHz].every(Number.isFinite));
+});

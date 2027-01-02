@@ -23,11 +23,12 @@ for(const [forward,climb] of [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1]]){
   const point=jet.solveJetWing(forward,climb);flight.setPoint(point);
   for(const phase of [0,.5,1,2,3,4,5,6]){
     const state=flight.update(phase),sample=wingSample(point,phase,flight.radiusM);assert.ok(Number.isFinite(state.tipSpeedMps));
-    for(const wing of aircraft.wing.assembly.wings){assert.ok(wing.pin.quaternion.angleTo(sample.quaternion)<1e-7);assert.ok(wing.pin.matrixWorld.elements.every(Number.isFinite));assert.equal(wing.vents[0].rotation.x,state.ventRad);}
+    for(const wing of aircraft.wing.assembly.wings){const base=flight.flights.find(f=>f.wing===wing).baseRotation;assert.ok(wing.pin.quaternion.angleTo(base.clone().multiply(sample.quaternion))<1e-7);assert.ok(wing.pin.matrixWorld.elements.every(Number.isFinite));assert.equal(wing.vents[0].rotation.x,state.ventRad);}
+    if(phase===0)for(const f of flight.flights){const traceTip=f.trace.geometry.parameters.path.points[0].clone().applyMatrix4(f.trace.matrixWorld);assert.ok(traceTip.distanceTo(f.marker.getWorldPosition(new THREE.Vector3()))<1e-8,'Raised sweep trace and wingtip marker stay aligned');}
     const wings=aircraft.wing.assembly.wings;for(let i=0;i<8;i+=2){const a=wings[i].pin.getWorldPosition(new THREE.Vector3()),b=wings[i+1].pin.getWorldPosition(new THREE.Vector3());assert.ok(Math.abs(a.x+b.x)<1e-8&&Math.abs(a.y-b.y)<1e-8&&Math.abs(a.z-b.z)<1e-8,'Mirrored flight geometry');}
   }
   for(const progress of [.01,.25,.5,.75,1,.75,.5,.25,0]){
-    flight.update(1,{progress,motionScale:0});for(const wing of aircraft.wing.assembly.wings){const expected=wingStowPose(progress,wing.mount);assert.deepEqual(wing.pose, {...expected,ballDeg:-expected.rotationDeg.z,yawDeg:expected.rotationDeg.y,manual:false});assert.ok(Math.abs(wing.fold.rotation.y+expected.foldDeg*Math.PI/180)<1e-12);}
+    flight.update(1,{progress,motionScale:0});for(const wing of aircraft.wing.assembly.wings){const expected=wingStowPose(progress,wing.mount);if(!wing.mount.name.includes('lower forward')||progress===1)assert.deepEqual(wing.pose, {...expected,ballDeg:-expected.rotationDeg.z,yawDeg:expected.rotationDeg.y,manual:false});assert.ok(Math.abs(wing.fold.rotation.y+expected.foldDeg*Math.PI/180)<1e-12);}
   }
 }
 assert.equal(JSON.stringify(data),before,'Imported licensed mesh source unchanged');

@@ -2,9 +2,11 @@ import * as THREE from '../wing-root/vendor/three.module.js';
 import {OrbitControls} from '../wing-root/vendor/OrbitControls.js';
 import {loadAssets} from './assets.js';
 import {createAircraft} from './aircraft.js';
-import {createWingFlight,jet} from './wing-flight.js';
+import {createWingFlight,jet} from './wing-flight.js?v=tail-vector-20';
 import {createTailExhaust} from './tail-exhaust.js';
-import {DIVE_GLIDE_DEGREES} from './wing-fold.js';
+import {createBodyExhaust} from './body-exhaust.js';
+import {DIVE_GLIDE_DEGREES} from './wing-fold.js?v=flying-stagger-1';
+import {thrustOnAir,createThrustInset} from './thrust-vector.js?v=air-reaction-1';
 
 const $=selector=>document.querySelector(selector),sceneElement=$('#scene'),canvas=$('#viewport');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,logarithmicDepthBuffer:true});renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
@@ -20,7 +22,7 @@ const camera=new THREE.PerspectiveCamera(34,1,.03,1200),controls=new OrbitContro
 controls.addEventListener('start',()=>{canvas.style.cursor='grabbing';});controls.addEventListener('end',()=>{canvas.style.cursor='grab';});
 const release=()=>{canvas.style.cursor='grab';for(const id of pointers)if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);pointers.clear();};
 const pointers=new Set();canvas.addEventListener('pointerdown',event=>pointers.add(event.pointerId));window.addEventListener('pointerup',event=>pointers.delete(event.pointerId));window.addEventListener('pointercancel',release);window.addEventListener('blur',release);
-let aircraft,flight,tailExhaust,point,wingAnimation=null,hardwareAnimation=null,phase=0,flowTime=0,tailTime=0,lastTime=null,lastUi=0,currentView='assembly';
+let aircraft,flight,tailExhaust,bodyExhaust,thrustInset,point,wingAnimation=null,hardwareAnimation=null,phase=0,flowTime=0,tailTime=0,lastTime=null,lastUi=0,currentView='assembly';
 let progress=0,foldLimit=90,wingMode='deployed',motionScale=1,playing=true,override=null,solvePending=true;
 const grid=new THREE.GridHelper(120,120,0xa4b0bc,0xd3dbe2);scene.add(grid);
 const number=id=>Number($(id).value),kg=value=>`${value.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1})} kg`,signed=value=>`${value>=0?'+':''}${value.toFixed(1)}°`;
@@ -32,7 +34,7 @@ function frameView(view=currentView){
   if(!aircraft)return;aircraft.group.updateMatrixWorld(true);
   const box=new THREE.Box3().setFromObject(aircraft.gear.group);
   for(const f of flight.flights){
-    const geometry=f.trace.geometry;geometry.computeBoundingBox();box.union(geometry.boundingBox.clone().applyMatrix4(f.wing.wrapper.matrixWorld));
+    const geometry=f.trace.geometry;geometry.computeBoundingBox();box.union(geometry.boundingBox.clone().applyMatrix4(f.trace.matrixWorld));
     f.wing.pin.traverse(mesh=>{if(mesh.isMesh&&mesh!==f.streams){mesh.geometry.computeBoundingBox();box.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));}});
   }
   box.expandByScalar(1);const center=box.getCenter(new THREE.Vector3());
@@ -66,7 +68,7 @@ function tailDiagram(){const parent=$('#tail-nozzles');parent.replaceChildren();
   const turns=[];if(Math.abs(point.tail.pitchMomentKnm)>.5)turns.push(`${point.tail.pitchMomentKnm>0?'up':'down'} ${Math.round(Math.abs(point.tail.pitchMomentKnm))}`);if(Math.abs(point.tail.yawMomentKnm)>.5)turns.push(`${point.tail.yawMomentKnm>0?'right':'left'} ${Math.round(Math.abs(point.tail.yawMomentKnm))}`);$('#tail-caption').textContent=turns.length?`Nose ${turns.join(' · ')} kN·m`:'Tail centred';
 }
 function solve(){
-  point=jet.solveJetWing(number('#forward'),number('#climb'),{frequencyHz:override,tipLimitMps:number('#tip-limit'),balancing:$('#balance').checked,tailPitchDeg:number('#tail-pitch'),tailYawDeg:number('#tail-yaw')});
+  point=jet.solveJetWing(number('#forward'),number('#climb'),{frequencyHz:override,tipLimitMps:number('#tip-limit'),balancing:$('#balance').checked,tailPitchDeg:number('#tail-pitch'),tailYawDeg:number('#tail-yaw'),tailLimitDeg:Number($('#tail-pitch').max)});
   flight.setPoint(point);$('#frequency').value=point.frequencyHz;$('#frequency-value').textContent=`${point.frequencyHz.toFixed(2)} Hz`;$('#automatic').setAttribute('aria-pressed',String(override===null));
   for(const [id,value] of [['forward',point.forwardSpeedMps],['climb',point.climbSpeedMps]])$(`#${id}-value`).textContent=`${value.toFixed(1)} m/s`;
   $('#tip-limit-value').textContent=`${number('#tip-limit')} m/s`;
@@ -79,6 +81,7 @@ for(const id of ['forward','climb','frequency','tip-limit','tail-pitch','tail-ya
 });
 document.querySelectorAll('[data-hover]').forEach(button=>button.onclick=()=>{$(`#${button.dataset.hover}`).value=0;override=null;solvePending=true;});$('#automatic').onclick=()=>{override=null;solvePending=true;};
 $('#grid').onchange=()=>{grid.visible=$('#grid').checked;};
+$('#show-thrust-vector').onchange=()=>{$('#thrust-inset').hidden=!$('#show-thrust-vector').checked;};
 function syncPlay(){const disabled=progress>0||!!wingAnimation;$('#play').disabled=disabled;$('#play').setAttribute('aria-label',playing?'Pause animation':'Play animation');$('#play').title=playing?'Pause animation':'Play animation';$('#play-icon').setAttribute('d',playing?'M8 5v14M16 5v14':'M8 5l11 7-11 7Z');document.querySelectorAll('.exhaust-puff').forEach(p=>{p.style.animationPlayState=playing?'running':'paused';});}
 $('#play').onclick=()=>{playing=!playing;syncPlay();};
 function lockHardware(){const locked=!!hardwareAnimation;for(const id of ['toggle-gear','toggle-ramp','toggle-cargo'])$(`#${id}`).disabled=locked;}
@@ -120,8 +123,11 @@ function syncFullscreen(){const full=!!document.fullscreenElement||sceneElement.
 $('#fullscreen').onclick=async()=>{if(document.fullscreenElement)await document.exitFullscreen();else if(sceneElement.classList.contains('expanded'))sceneElement.classList.remove('expanded');else try{await sceneElement.requestFullscreen();}catch{sceneElement.classList.add('expanded');}syncFullscreen();};document.addEventListener('fullscreenchange',syncFullscreen);document.addEventListener('keydown',e=>{if(e.key==='Escape'){sceneElement.classList.remove('expanded');syncFullscreen();}});
 try{
   const {reference,data,catalog,baseline,flight:flightPose,cargo}=await loadAssets(message=>{$('#loading').textContent=message;});
-  aircraft=createAircraft(data,reference,catalog,baseline,flightPose,cargo);scene.add(aircraft.group);flight=createWingFlight(aircraft);tailExhaust=createTailExhaust(data,aircraft.calibration.metresPerUnit);aircraft.group.add(tailExhaust.mesh);solve();flight.update(phase);
-  grid.position.y=new THREE.Box3().setFromObject(aircraft.gear.group).min.y;frameView();$('#loading').hidden=true;$('#stow').disabled=$('#dive-glide').disabled=false;syncPlay();lockHardware();
+  aircraft=createAircraft(data,reference,catalog,baseline,flightPose,cargo);scene.add(aircraft.group);
+  const parkedFloor=new THREE.Box3().setFromObject(aircraft.gear.group).min.y;
+  aircraft.gear.rig.apply(aircraft.gearMotion.stowedPose);
+  flight=createWingFlight(aircraft);tailExhaust=createTailExhaust(data,aircraft.calibration.metresPerUnit);bodyExhaust=createBodyExhaust(data,aircraft.calibration.metresPerUnit);aircraft.group.add(tailExhaust.mesh,bodyExhaust.mesh);solve();flight.update(phase);
+  grid.position.y=parkedFloor;frameView();$('#loading').hidden=true;$('#stow').disabled=$('#dive-glide').disabled=false;syncPlay();lockHardware();
 }catch(error){$('#loading').textContent=error.message;console.error(error);for(const button of document.querySelectorAll('button,input,select'))button.disabled=true;}
 renderer.setAnimationLoop(now=>{
   const dt=lastTime===null?0:Math.min(.1,(now-lastTime)/1000);lastTime=now;
@@ -130,6 +136,7 @@ renderer.setAnimationLoop(now=>{
     if(playing&&!wingAnimation&&progress===0){phase=(phase+dt*point.frequencyHz*Math.PI*2)%(Math.PI*2);flowTime+=dt;}
     if(playing||progress>0||wingAnimation)tailTime+=dt;
     tailExhaust.update(point.tail,{time:tailTime,show:$('#exhaust').checked});
+    bodyExhaust.update(point,{time:tailTime,show:$('#exhaust').checked});
     if(hardwareAnimation){const elapsed=now-hardwareAnimation.start;aircraft.gear.rig.apply(hardwareAnimation.at(elapsed));if(elapsed>=hardwareAnimation.duration){$('#transition-status').textContent=hardwareAnimation.message;hardwareAnimation=null;lockHardware();}}
     const state=flight.update(phase,{progress,foldLimit,motionScale,showExhaust:$('#exhaust').checked,showTraces:$('#traces').checked,time:flowTime});
     if(now-lastUi>80){lastUi=now;const closed=progress>0||!!wingAnimation;$('#stroke').textContent=signed(state.stroke*180/Math.PI*motionScale);$('#pitch').textContent=signed(state.pitch*180/Math.PI*motionScale);$('#wing-state').textContent=wingAnimation?'Transition':wingMode==='dive'?'Dive/glide':progress===1?'Stowed':'Deployed';$('#thrust').textContent=kg(closed?0:point.dragKg/jet.jetCraft.wings);metrics(state,closed);
@@ -138,4 +145,8 @@ renderer.setAnimationLoop(now=>{
     }
   }
   controls.update();renderer.render(scene,camera);
+  if(aircraft&&point&&$('#show-thrust-vector').checked){
+    thrustInset??=createThrustInset($('#thrust-vector-canvas'),$('#thrust-vector-value'),$('#thrust-vector-components'));
+    thrustInset.render(thrustOnAir(point,{tipJetsActive:progress===0&&!wingAnimation}),camera,aircraft.group);
+  }
 });

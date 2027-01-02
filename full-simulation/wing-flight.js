@@ -1,6 +1,7 @@
 import * as THREE from '../wing-root/vendor/three.module.js';
-import * as jet from '../jet-wing-simulator/jet-wing.js';
-import {applyWingFold} from './wing-fold.js';
+import * as jet from '../jet-wing-simulator/jet-wing.js?v=tail-vector-20';
+import {applyWingFold} from './wing-fold.js?v=flying-stagger-1';
+import {flyingWingRotation} from './flying-pose.js?v=flying-stagger-1';
 import {rootMount,bladeEnd} from '../wing-root/structure.js';
 const refRadius=bladeEnd+rootMount.pinReach;
 export {jet};
@@ -26,7 +27,9 @@ export function createWingFlight(aircraft){
   const {assembly,dimensions}=aircraft.wing,units=aircraft.calibration.metresPerUnit,radiusM=dimensions.ballToTipM*units;
   let point=null;
   const flights=assembly.wings.map(wing=>{
+    const baseRotation=flyingWingRotation(assembly,wing);
     const trace=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.8}));trace.name='WR-02 tip sweep';wing.wrapper.add(trace);
+    trace.quaternion.copy(baseRotation);
     const marker=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),new THREE.MeshBasicMaterial({color:0x16a34a}));wing.wrapper.add(marker);
     const balanceMarker=new THREE.Mesh(new THREE.TorusGeometry(.3/units,.018/units,8,40),new THREE.MeshBasicMaterial({color:0x7c3aed,toneMapped:false}));balanceMarker.rotation.y=Math.PI/2;wing.fold.add(balanceMarker);
     const bend={value:new Float32Array(32)};
@@ -53,7 +56,7 @@ transformed.y += mix(fullWingBend[stationIndex], fullWingBend[stationIndex + 1],
       const box=pivot.userData.nozzleBounds;
       return Array.from({length:count/2},(_,i)=>new THREE.Vector3(THREE.MathUtils.lerp(box.min.x,box.max.x,(i+.5)/(count/2)),pivot.position.y,pivot.position.z));
     });
-    return {wing,trace,marker,balanceMarker,bend,streams,positions,colors,starts,steps};
+    return {wing,baseRotation,trace,marker,balanceMarker,bend,streams,positions,colors,starts,steps};
   });
   function setPoint(next){
     point=next;const samples=128,points=[],colors=[];
@@ -66,14 +69,14 @@ transformed.y += mix(fullWingBend[stationIndex], fullWingBend[stationIndex + 1],
     for(const f of flights){
       const {wing}=f;
       if(progress===0){
-        wing.pin.quaternion.copy(state.quaternion).slerp(new THREE.Quaternion(),1-motionScale);
+        wing.pin.quaternion.copy(f.baseRotation).multiply(state.quaternion.clone().slerp(new THREE.Quaternion(),1-motionScale));
         wing.pin.position.set(rootMount.pinReach,0,0).applyQuaternion(wing.pin.quaternion).sub(new THREE.Vector3(rootMount.pinReach,0,0));
       }
       for(let i=0;i<32;i++)f.bend.value[i]=jet.deflectionAt(state.deflection,i/31*bladeEnd)*motionScale/units;
       for(const vent of wing.vents)vent.rotation.x=closed?0:state.ventRad;
       f.balanceMarker.visible=point.balancePointMeters!==null&&!closed;
       if(f.balanceMarker.visible)f.balanceMarker.position.set(point.balancePointMeters/bladeEnd*(dimensions.ballToTipM-rootMount.pinReach),jet.deflectionAt(state.deflection,point.balancePointMeters)/units,.09);
-      f.trace.visible=f.marker.visible=showTraces&&!closed;f.marker.position.copy(tip);f.marker.material.color.copy(color);
+      f.trace.visible=f.marker.visible=showTraces&&!closed;f.marker.position.copy(tip).applyQuaternion(f.baseRotation);f.marker.material.color.copy(color);
       f.streams.visible=showExhaust&&!closed;
       if(f.streams.visible){let index=0;
         for(const [line,start] of f.starts.entries()){

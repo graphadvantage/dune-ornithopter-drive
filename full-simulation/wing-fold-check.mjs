@@ -12,7 +12,7 @@ for(const limit of [90,DIVE_GLIDE_DEGREES,72,85,DIVE_GLIDE_DEGREES,90])for(const
   for(let i=0;i<8;i++){
     const a=native.wings[i],b=adapted.wings[i];
     assert.ok(Math.abs(b.pose.foldDeg-a.pose.foldDeg*limit/90)<1e-12);
-    if(limit===90||progress<=.25||!b.mount.name.includes('upper aft'))assert.deepEqual(b.pin.matrixWorld.elements,a.pin.matrixWorld.elements,'All other pairs and full-stow rotations are preserved');
+    if(!(b.mount.name.includes('lower forward')&&progress<1)&&(limit===90||progress<=.25||!b.mount.name.includes('upper aft')))assert.deepEqual(b.pin.matrixWorld.elements,a.pin.matrixWorld.elements,'All other pairs and full-stow rotations are preserved');
     const center=b.pin.localToWorld(new Vector3(-rootMount.pinReach,0,0));assert.ok(center.distanceTo(new Vector3(...b.mount.position))<1e-9,'Ball center stays seated');
     if(limit===DIVE_GLIDE_DEGREES&&progress===1&&b.mount.name.includes('upper aft')){
       const lower=adapted.wings.find(w=>w.mount.side===b.mount.side&&w.mount.name.includes('lower forward'));
@@ -20,11 +20,11 @@ for(const limit of [90,DIVE_GLIDE_DEGREES,72,85,DIVE_GLIDE_DEGREES,90])for(const
       assert.ok(b.pose.diveLiftDeg>5&&b.pose.diveLiftDeg<6,'Only a small upward adjustment is needed');
       assert.ok(new Vector3(1,0,0).transformDirection(b.fold.matrixWorld).y>new Vector3(1,0,0).transformDirection(a.fold.matrixWorld).y,'Upper aft wing lifts');
     }
-    if(limit===90)assert.deepEqual(b.fold.matrixWorld.elements,a.fold.matrixWorld.elements,'Full stow is exactly unchanged');
+    if(limit===90&&(!b.mount.name.includes('lower forward')||progress===1))assert.deepEqual(b.fold.matrixWorld.elements,a.fold.matrixWorld.elements,'Full stow endpoint and other full-stow pairs are unchanged');
     if(progress===1)assert.ok(Math.abs(b.fold.rotation.y+limit*Math.PI/180)<1e-12,'All eight folding joints reach the chosen angle');
   }
 }
-console.log('PASS: all eight joints reach 75° for dive/glide and 90° for full stow; upper aft spans lift about 5.6° to parallel lower forward; other pairs, seated ball centers and full-stow transforms remain unchanged.');
+console.log('PASS: all eight joints reach 75° for dive/glide and 90° for full stow; upper aft spans lift about 5.6° to parallel lower forward; seated ball centers and full-stow endpoints remain unchanged.');
 
 applyWingFold(adapted,1,DIVE_GLIDE_DEGREES);
 const settled=new Map(adapted.wings.filter(w=>w.mount.name.includes('upper aft')).map(w=>[w.mount.name,w.pin.matrixWorld.clone()]));

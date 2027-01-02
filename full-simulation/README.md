@@ -51,8 +51,9 @@ and flight-speed analysis still use the unchanged eight-wing/10 m jet reference
 model**, including its 8,500 kg craft assumption. The panel identifies that basis.
 These numbers are a benchmark for the next full-scale analysis, not a validated
 structural or power calculation for the 25.2244 m WR-02. Engines remain assumed
-to supply demanded thrust; shaft power and fuel burn are not solved. Tail pitch
-and yaw display moments and exhaust direction; aircraft attitude/translation are
+to supply demanded thrust; shaft power and fuel burn are not solved. Tail jet pitch
+and yaw inputs specify exhaust-vector deflection, limited to ±20° per axis,
+not aircraft attitude angles. They produce turning moments; aircraft attitude/translation are
 not integrated, and takeoff/ground contact are not simulated.
 
 OrbitControls supports orbit, zoom and right-drag/Shift-drag pan. Fit and camera
@@ -83,3 +84,60 @@ folding/dive/stow. Tail effects are excluded from camera framing. No tail mesh,
 flight-force calculation, wing kinematic or hardware transition is changed.
 Run `node full-simulation/tail-exhaust-check.mjs` to check mirrored starts,
 attachment, force-opposed pitch/yaw direction, animation and exhaust visibility.
+
+**Total thrust vector** optionally overlays an independent 3D inset with an
+amber direction arrow, XYZ axes, resultant magnitude and signed components in
+kg. It tracks the main viewing angle but occupies its own scene, so it cannot
+intersect the aircraft, change framing or alter camera/kinematics. It is off by
+default. The normalized arrow depicts direction; the numeric readout gives force.
+The underlying resultant sums cycle-averaged body-jet, active wingtip-jet and tail-jet forces
+from the existing solver, rather than adding engine magnitudes as scalars.
+The displayed arrow and signed components use the project's reaction-on-air
+convention: equal and opposite to this aircraft-side thrust resultant, not the
+aircraft velocity direction. The scalar magnitude is unchanged.
+Closed wingtip jets are excluded. Aerodynamic wing lift, drag and gravity are
+separate forces and are not included in this jet-thrust resultant; it is not a
+net-acceleration vector. It retains the existing 10 m reference analysis basis.
+Run `node full-simulation/thrust-vector-check.mjs` for component sums, directional
+signs, hover support, closed vents, tail vectoring and solver immutability.
+
+Body-jet traces now leave the paired underslung nacelle vents shown in the
+user's close-up. `body-exhaust.js` surveys the existing Fuz components beginning
+at source vertices 9423/9615 and uses their aft outlet faces. The traces are
+fixed straight aft (+Z in aircraft coordinates), not parallel to the rising
+boom and not steered by pitch/yaw. They share the tail/wingtip exhaust styling,
+Show exhaust switch and animation clock, with length/opacity driven by existing
+body-jet magnitude. No nacelle geometry or articulation changes. This is a
+nozzle-visualization addition: the reference solver's tilting-body-jet assumption
+and its thrust-vector analysis remain unchanged pending the WR-02 flight model.
+Run `node full-simulation/body-exhaust-check.mjs` for attachment, fixed aft
+direction at all reference tilts, magnitude scaling, animation and visibility.
+
+The page now starts in the approved flight pose: landing gear stowed, ramp
+raised (including its folded kick plate), with wings deployed and flapping.
+Startup applies the existing gear motion's saved stowed pose directly; all
+subsequent gear/ramp/cargo transitions are unchanged. The grid keeps the original
+parked ground height. Body nacelle stream origins have the same mirrored
+three-level staggering as the tail streams, in addition to staggered dash phases;
+their directions remain fixed straight aft.
+
+The default flying pose now raises only the lower forward pair by **13.0455°**,
+matching the upper pairs' **13.0939°** angular separation. `flying-pose.js`
+derives this from the existing socket frames; socket cants and ball centres
+remain fixed. The same baseline rotates that pair's flapping sweep, trace and
+marker, while exhaust and flex inherit the wing frame as before. Leveling before
+folding retains the raised baseline. Forward joints fold from that pose, then
+the forward balls settle directly to their existing Dive/glide or full-stow
+endpoints; unstow reverses the path and resumes flapping from the raised pose.
+The upper aft Dive/glide alignment and original folded endpoints are retained.
+Camera framing uses the rotated trace bounds; no transition recenters the camera.
+Run `node full-simulation/flying-stagger-check.mjs` to verify equal upper/lower
+separation, mirrored poses, seated centres and raised folding/return boundaries.
+The existing flight reference force/velocity solver is unchanged.
+
+Toggle rows use an empty 32 px middle column, including the Wingtip traces/Grid
+row. Tail jet deflection controls now range from −20° to +20°. Full Simulation
+passes that stop to the shared solver, so force/moment calculations and 3D tail
+exhaust respect the same ±20° limit. The original
+jet-wing page retains its 30° default through the optional solver parameter.
+The rear-nozzle diagram's view box includes the complete 20° exhaust sweep.

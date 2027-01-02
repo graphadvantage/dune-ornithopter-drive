@@ -8,8 +8,8 @@ const exhaust=createTailExhaust(data,units),positions=exhaust.mesh.geometry.attr
 assert.equal(exhaust.starts.length,6);
 for(const start of exhaust.starts)assert.ok(exhaust.starts.some(other=>Math.abs(other.x+start.x)<1e-7&&Math.abs(other.y-start.y)<1e-7&&other.z===start.z),'Twin nozzle starts are mirrored');
 const midpoint=index=>new THREE.Vector3().fromBufferAttribute(positions,index).add(new THREE.Vector3().fromBufferAttribute(positions,index+1)).multiplyScalar(.5);
-for(const pitch of [-30,0,30])for(const yaw of [-30,0,30]){
-  const tail=tailForces(pitch,yaw),before=JSON.stringify(tail);exhaust.update(tail,{time:0});
+for(const pitch of [-20,-10,0,10,20])for(const yaw of [-20,-10,0,10,20]){
+  const tail=tailForces(pitch,yaw,20),before=JSON.stringify(tail);exhaust.update(tail,{time:0});
   const expected=new THREE.Vector3(-tail.sideKg,-tail.upKg,tail.forwardKg).normalize();
   for(let line=0;line<6;line++)for(let plane=0;plane<2;plane++){
     const first=(line*2+plane)*exhaust.steps*2,last=first+(exhaust.steps-1)*2,a=midpoint(first),b=midpoint(last),direction=b.clone().sub(a).normalize();
