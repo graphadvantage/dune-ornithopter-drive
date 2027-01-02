@@ -14,3 +14,22 @@ MH-6M Little Bird	2 + 6	9.8 m (32 ft)	~722 kg	2,132 kg (4,700 lb)
 Bell UH-1Y Venom	2 + 8–10	17.8 m (58 ft)	5,370 kg	8,391 kg (18,500 lb)
 UH-60M Black Hawk	2 + 11	19.8 m (65 ft)	~5,220 kg	9,979 kg (22,000 lb)
 Atreides Ornithopter	2 + 6–8	~22–23 m (75 ft)	~3,500–5,500 kg (est.)	~6,000–8,500 kg (est.)
+
+
+There are no official canon blueprints from Frank Herbert’s novels or Legendary Pictures, so the exact dimensions are derived from the full-scale movie prop and officially licensed 1:72 scale models.
+Based on the licensed Meng DS-007 1:72 scale kit (318 mm long, 720 mm wingspan) and prop-maker photogrammetry from the 2021 film:
+
+Measurement	Metric	Imperial	Notes & Source Basis
+Fuselage Length (Nose to Tail)	22.9 m – 23.2 m	75.1 ft – 76.1 ft	Scaled from Meng 1:72 kit (22.90 m) and RPF prop analysis (23.2 m).
+Total Wingspan (Tip to Tip)	51.8 m – 52.8 m	170.1 ft – 173.2 ft	Full span across both sides when extended (720 mm × 72 = 51.84 m).
+Single Wing Blade Length	~24.5 m – 25.5 m	~80 ft – 84 ft	Distance from wing root socket to tip (accounting for ~2 m fuselage width).
+Height (Parked)	~4.7 m	~15.4 ft	Estimated from the full-scale physical fuselage built for the 2021 film.
+
+
+Key Structural Proportions
+
+• Fuselage vs. Helicopter Scale. At roughly 23 meters long, the main body is slightly longer than a UH-60 Black Hawk (19.8 m) and comparable to a heavy transport helicopter like a Sikorsky CH-53.
+• Wing Span vs. Blade Length. Because the wings mount into ball-joint sockets along the upper dorsal spine rather than meeting at a single central mast, each individual forward blade is roughly 24.5 to 25.5 meters long—slightly shorter than half the total 51.8-meter tip-to-tip wingspan.
+• Staggered Wing Geometry. The Atreides 'thopter features four wings per side (eight total). The forward pair is the longest, establishing the maximum wingspan, while the aft pair is noticeably shorter to prevent blade clash during high-frequency figure-eight flapping cycles.
+• Prop vs. CGI Discrepancy. Special effects supervisor Gerd Nefzer's crew built two full-scale, 11-ton physical hulls for the film without full-length wings attached; the full 52-meter wingspan was added digitally in post-production to ensure the aircraft looked aerodynamically plausible on screen.
+Show Code
