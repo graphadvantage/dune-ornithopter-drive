@@ -1,5 +1,5 @@
 import * as THREE from './three.module.js';
-/* OrbitControls, Three.js r161 (with document-listener disposal fix).
+/* OrbitControls, Three.js r161 (with document-listener disposal and interrupted-pointer cleanup fixes).
  * https://github.com/mrdoob/three.js/blob/r161/examples/jsm/controls/OrbitControls.js
  * Inlined to retain the single-file app and its existing Three.js instance.
  * The MIT License
@@ -431,6 +431,7 @@ class OrbitControls extends EventDispatcher {
 
 		this.dispose = function () {
 
+			cancelPointerInteraction();
 			const document = scope.domElement.getRootNode();
 			document.removeEventListener( 'keydown', interceptControlDown, { capture: true } );
 			document.removeEventListener( 'keyup', interceptControlUp, { capture: true } );
@@ -439,6 +440,11 @@ class OrbitControls extends EventDispatcher {
 
 			scope.domElement.removeEventListener( 'pointerdown', onPointerDown );
 			scope.domElement.removeEventListener( 'pointercancel', onPointerUp );
+			scope.domElement.removeEventListener( 'lostpointercapture', onLostPointerCapture );
+			pointerWindow?.removeEventListener( 'pointerup', onPointerUp, true );
+			pointerWindow?.removeEventListener( 'pointercancel', onPointerUp, true );
+			pointerWindow?.removeEventListener( 'blur', cancelPointerInteraction );
+			pointerDocument.removeEventListener( 'visibilitychange', onVisibilityChange );
 			scope.domElement.removeEventListener( 'wheel', onMouseWheel );
 
 			scope.domElement.removeEventListener( 'pointermove', onPointerMove );
@@ -502,6 +508,8 @@ class OrbitControls extends EventDispatcher {
 
 		const pointers = [];
 		const pointerPositions = {};
+		const pointerDocument = scope.domElement.ownerDocument || scope.domElement.getRootNode();
+		const pointerWindow = pointerDocument.defaultView;
 
 		let controlActive = false;
 
@@ -1018,79 +1026,129 @@ class OrbitControls extends EventDispatcher {
 		// event handlers - FSM: listen for events and reset state
 		//
 
+		function releasePointer( pointerId ) {
+
+			// Capture can already have been released by the browser (or the
+			// pointer can have become inactive). Never let that skip FSM cleanup.
+			try {
+
+				if ( ! scope.domElement.hasPointerCapture || scope.domElement.hasPointerCapture( pointerId ) ) {
+
+					scope.domElement.releasePointerCapture?.( pointerId );
+
+				}
+
+			} catch ( error ) {
+
+				if ( error.name !== 'NotFoundError' && error.name !== 'InvalidStateError' ) throw error;
+
+			}
+
+		}
+
+		function stopPointerListeners() {
+
+			scope.domElement.removeEventListener( 'pointermove', onPointerMove );
+			scope.domElement.removeEventListener( 'pointerup', onPointerUp );
+			state = STATE.NONE;
+
+		}
+
+		function cancelPointerInteraction() {
+
+			const activePointers = pointers.slice();
+			pointers.length = 0;
+			for ( const id of activePointers ) delete pointerPositions[ id ];
+			stopPointerListeners();
+			controlActive = false;
+			scope.domElement.getRootNode().removeEventListener( 'keyup', interceptControlUp, { capture: true } );
+			for ( const id of activePointers ) releasePointer( id );
+			if ( activePointers.length > 0 ) scope.dispatchEvent( _endEvent );
+
+		}
+
+		function onLostPointerCapture( event ) {
+
+			// Normal releases remove the pointer before releasing capture, so
+			// only unexpected losses cancel an in-progress gesture.
+			if ( pointers.includes( event.pointerId ) &&
+				( ! scope.domElement.hasPointerCapture || ! scope.domElement.hasPointerCapture( event.pointerId ) ) ) cancelPointerInteraction();
+
+		}
+
+		function onVisibilityChange() {
+
+			if ( pointerDocument.hidden || pointerDocument.visibilityState === 'hidden' ) cancelPointerInteraction();
+
+		}
+
 		function onPointerDown( event ) {
 
 			if ( scope.enabled === false ) return;
+			// A fresh press after a missed release must not duplicate the same
+			// pointer ID and strand the state machine in its touch handoff path.
+			if ( pointers.includes( event.pointerId ) ) cancelPointerInteraction();
 
 			if ( pointers.length === 0 ) {
-
-				scope.domElement.setPointerCapture( event.pointerId );
 
 				scope.domElement.addEventListener( 'pointermove', onPointerMove );
 				scope.domElement.addEventListener( 'pointerup', onPointerUp );
 
 			}
 
-			//
-
 			addPointer( event );
+			try {
 
-			if ( event.pointerType === 'touch' ) {
+				// Each touch owns its capture, rather than only the first finger.
+				scope.domElement.setPointerCapture?.( event.pointerId );
 
-				onTouchStart( event );
+			} catch ( error ) {
 
-			} else {
-
-				onMouseDown( event );
+				if ( error.name !== 'NotFoundError' && error.name !== 'InvalidStateError' ) throw error;
 
 			}
+
+			if ( event.pointerType === 'touch' ) onTouchStart( event );
+			else onMouseDown( event );
 
 		}
 
 		function onPointerMove( event ) {
 
-			if ( scope.enabled === false ) return;
+			if ( ! pointers.includes( event.pointerId ) ) return;
+			// Recover even when a platform drops pointerup/cancel entirely.
+			if ( event.pointerType !== 'touch' && event.buttons === 0 ) {
 
-			if ( event.pointerType === 'touch' ) {
-
-				onTouchMove( event );
-
-			} else {
-
-				onMouseMove( event );
+				onPointerUp( event );
+				return;
 
 			}
+			if ( scope.enabled === false ) return;
+			if ( event.pointerType === 'touch' ) onTouchMove( event );
+			else onMouseMove( event );
 
 		}
 
 		function onPointerUp( event ) {
 
+			// A window capture listener and the canvas listener can see the same
+			// release. Untracked/duplicate releases are intentionally idempotent.
+			if ( ! pointers.includes( event.pointerId ) ) return;
 			removePointer( event );
 
-			switch ( pointers.length ) {
+			if ( pointers.length === 0 ) {
 
-				case 0:
+				stopPointerListeners();
+				releasePointer( event.pointerId );
+				scope.dispatchEvent( _endEvent );
 
-					scope.domElement.releasePointerCapture( event.pointerId );
+			} else {
 
-					scope.domElement.removeEventListener( 'pointermove', onPointerMove );
-					scope.domElement.removeEventListener( 'pointerup', onPointerUp );
-
-					scope.dispatchEvent( _endEvent );
-
-					state = STATE.NONE;
-
-					break;
-
-				case 1:
-
-					const pointerId = pointers[ 0 ];
-					const position = pointerPositions[ pointerId ];
-
-					// minimal placeholder event - allows state correction on pointer-up
-					onTouchStart( { pointerId: pointerId, pageX: position.x, pageY: position.y } );
-
-					break;
+				releasePointer( event.pointerId );
+				const pointerId = pointers[ 0 ];
+				const position = pointerPositions[ pointerId ];
+				if ( position ) onTouchStart( { pointerId: pointerId, pageX: position.x, pageY: position.y } );
+				else cancelPointerInteraction();
 
 			}
 
@@ -1459,7 +1517,7 @@ class OrbitControls extends EventDispatcher {
 
 		function addPointer( event ) {
 
-			pointers.push( event.pointerId );
+			if ( ! pointers.includes( event.pointerId ) ) pointers.push( event.pointerId );
 
 		}
 
@@ -1509,6 +1567,11 @@ class OrbitControls extends EventDispatcher {
 
 		scope.domElement.addEventListener( 'pointerdown', onPointerDown );
 		scope.domElement.addEventListener( 'pointercancel', onPointerUp );
+		scope.domElement.addEventListener( 'lostpointercapture', onLostPointerCapture );
+		pointerWindow?.addEventListener( 'pointerup', onPointerUp, true );
+		pointerWindow?.addEventListener( 'pointercancel', onPointerUp, true );
+		pointerWindow?.addEventListener( 'blur', cancelPointerInteraction );
+		pointerDocument.addEventListener( 'visibilitychange', onVisibilityChange );
 		scope.domElement.addEventListener( 'wheel', onMouseWheel, { passive: false } );
 
 		const document = scope.domElement.getRootNode(); // offscreen canvas compatibility

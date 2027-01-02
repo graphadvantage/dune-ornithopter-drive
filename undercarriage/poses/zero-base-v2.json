@@ -1,0 +1,532 @@
+{
+  "version": 1,
+  "catalogVersion": 2,
+  "sourceAsset": "5d323057a123122ef5535ae063669f0a139b8800fb2bf83565c2589b624920ad",
+  "frame": "joint-local deltas from authored ground rest",
+  "translationUnits": "m",
+  "rotationUnits": "deg",
+  "pairedControls": true,
+  "frontSlidesCoupled": true,
+  "rearSparUnitsFixed": true,
+  "closedLinkagesSolved": false,
+  "pairMap": {
+    "F-R01": {
+      "mirror": "F-L01",
+      "factor": 1
+    },
+    "F-R02": {
+      "mirror": "F-L02",
+      "factor": -1
+    },
+    "F-R03": {
+      "mirror": "F-L03",
+      "factor": -1
+    },
+    "F-R04": {
+      "mirror": "F-L04",
+      "factor": -1
+    },
+    "F-R05": {
+      "mirror": "F-L05",
+      "factor": -1
+    },
+    "F-R06": {
+      "mirror": "F-L06",
+      "factor": -1
+    },
+    "F-R07": {
+      "mirror": "F-L07",
+      "factor": -1
+    },
+    "F-R08": {
+      "mirror": "F-L08",
+      "factor": -1
+    },
+    "F-R09": {
+      "mirror": "F-L09",
+      "factor": -1
+    },
+    "B-R01": {
+      "mirror": "B-L01",
+      "factor": 1
+    },
+    "B-R02": {
+      "mirror": "B-L02",
+      "factor": -1
+    },
+    "B-R03": {
+      "mirror": "B-L03",
+      "factor": 1
+    },
+    "B-R04": {
+      "mirror": "B-L04",
+      "factor": 1
+    },
+    "B-R05": {
+      "mirror": "B-L05",
+      "factor": 1
+    },
+    "B-R06": {
+      "mirror": "B-L06",
+      "factor": 1
+    },
+    "A-R01": {
+      "mirror": "A-L01",
+      "factor": 1
+    },
+    "A-R02": {
+      "mirror": "A-L02",
+      "factor": 1
+    },
+    "A-R03": {
+      "mirror": "A-L03",
+      "factor": 1
+    },
+    "A-R04": {
+      "mirror": "A-L04",
+      "factor": 1
+    }
+  },
+  "joints": {
+    "F-R01": {
+      "value": 0,
+      "unit": "m",
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "axisSource": "catalog",
+      "parent": "airframe"
+    },
+    "F-R02": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        0.000279,
+        0.9982005,
+        -0.0599646
+      ],
+      "axisSource": "catalog",
+      "parent": "F-R01"
+    },
+    "F-R03": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        -0.000354,
+        0.9988041,
+        -0.0488907
+      ],
+      "axisSource": "catalog",
+      "parent": "F-R02"
+    },
+    "F-R04": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        0.9402437,
+        0.0002299,
+        0.3405023
+      ],
+      "axisSource": "catalog",
+      "parent": "F-R03"
+    },
+    "F-R05": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        0.9398714,
+        -0.0004492,
+        0.3415284
+      ],
+      "axisSource": "catalog",
+      "parent": "F-R04"
+    },
+    "F-R06": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        0.9395997,
+        0,
+        0.3422754
+      ],
+      "axisSource": "catalog",
+      "parent": "F-R07"
+    },
+    "F-R07": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        0.9397634,
+        0,
+        0.3418256
+      ],
+      "axisSource": "catalog",
+      "parent": "F-R03"
+    },
+    "F-R08": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        0.9402437,
+        0.0002299,
+        0.3405023
+      ],
+      "axisSource": "provisional",
+      "parent": "F-R09"
+    },
+    "F-R09": {
+      "value": -1.75,
+      "unit": "deg",
+      "axis": [
+        0.9402437,
+        0.0002299,
+        0.3405023
+      ],
+      "axisSource": "provisional",
+      "parent": "F-R03"
+    },
+    "F-L01": {
+      "value": 0,
+      "unit": "m",
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "axisSource": "catalog",
+      "parent": "airframe"
+    },
+    "F-L02": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        8.45e-05,
+        0.9982027,
+        -0.0599287
+      ],
+      "axisSource": "catalog",
+      "parent": "F-L01"
+    },
+    "F-L03": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        0.000354,
+        0.9988041,
+        -0.0488907
+      ],
+      "axisSource": "catalog",
+      "parent": "F-L02"
+    },
+    "F-L04": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        -0.9402437,
+        0.0002299,
+        0.3405023
+      ],
+      "axisSource": "catalog",
+      "parent": "F-L03"
+    },
+    "F-L05": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        -0.9398714,
+        -0.0004492,
+        0.3415284
+      ],
+      "axisSource": "catalog",
+      "parent": "F-L04"
+    },
+    "F-L06": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        -0.9395997,
+        0,
+        0.3422754
+      ],
+      "axisSource": "catalog",
+      "parent": "F-L07"
+    },
+    "F-L07": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        -0.9397634,
+        0,
+        0.3418256
+      ],
+      "axisSource": "catalog",
+      "parent": "F-L03"
+    },
+    "F-L08": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        -0.9402437,
+        0.0002299,
+        0.3405023
+      ],
+      "axisSource": "provisional",
+      "parent": "F-L09"
+    },
+    "F-L09": {
+      "value": 1.75,
+      "unit": "deg",
+      "axis": [
+        -0.9402437,
+        0.0002299,
+        0.3405023
+      ],
+      "axisSource": "provisional",
+      "parent": "F-L03"
+    },
+    "B-R01": {
+      "value": -74.85,
+      "unit": "deg",
+      "axis": [
+        0.9996158,
+        -0.0005238,
+        -0.0277121
+      ],
+      "axisSource": "catalog",
+      "parent": "rear-spar-R"
+    },
+    "B-R02": {
+      "value": 15.3,
+      "unit": "deg",
+      "axis": [
+        0.0009857,
+        0.9996515,
+        -0.0263784
+      ],
+      "axisSource": "catalog",
+      "parent": "B-R01"
+    },
+    "B-R03": {
+      "value": -63.6964,
+      "unit": "deg",
+      "axis": [
+        0.9740018,
+        -0.0015664,
+        0.2265349
+      ],
+      "axisSource": "catalog",
+      "parent": "B-R02"
+    },
+    "B-R04": {
+      "value": 101.236,
+      "unit": "deg",
+      "axis": [
+        0.9679845,
+        -0.0056885,
+        0.2509455
+      ],
+      "axisSource": "catalog",
+      "parent": "B-R03"
+    },
+    "B-R05": {
+      "value": -14.0856,
+      "unit": "deg",
+      "axis": [
+        0.9679845,
+        -0.0056885,
+        0.2509455
+      ],
+      "axisSource": "provisional",
+      "parent": "B-R04"
+    },
+    "B-R06": {
+      "value": 70.1346,
+      "unit": "deg",
+      "axis": [
+        0.9679845,
+        -0.0056885,
+        0.2509455
+      ],
+      "axisSource": "provisional",
+      "parent": "B-R05"
+    },
+    "B-L01": {
+      "value": -74.85,
+      "unit": "deg",
+      "axis": [
+        0.9996133,
+        -0.0001297,
+        0.0278062
+      ],
+      "axisSource": "catalog",
+      "parent": "rear-spar-L"
+    },
+    "B-L02": {
+      "value": -15.3,
+      "unit": "deg",
+      "axis": [
+        -0.0003496,
+        0.9996533,
+        -0.026329
+      ],
+      "axisSource": "catalog",
+      "parent": "B-L01"
+    },
+    "B-L03": {
+      "value": -63.6964,
+      "unit": "deg",
+      "axis": [
+        0.9739346,
+        0.000646,
+        -0.2268281
+      ],
+      "axisSource": "catalog",
+      "parent": "B-L02"
+    },
+    "B-L04": {
+      "value": 101.236,
+      "unit": "deg",
+      "axis": [
+        0.9679103,
+        0.0058376,
+        -0.251228
+      ],
+      "axisSource": "catalog",
+      "parent": "B-L03"
+    },
+    "B-L05": {
+      "value": -14.0856,
+      "unit": "deg",
+      "axis": [
+        0.9679103,
+        0.0058376,
+        -0.251228
+      ],
+      "axisSource": "provisional",
+      "parent": "B-L04"
+    },
+    "B-L06": {
+      "value": 70.1346,
+      "unit": "deg",
+      "axis": [
+        0.9679103,
+        0.0058376,
+        -0.251228
+      ],
+      "axisSource": "provisional",
+      "parent": "B-L05"
+    },
+    "H-01": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "axisSource": "catalog",
+      "parent": "airframe"
+    },
+    "H-02": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "axisSource": "catalog",
+      "parent": "H-01"
+    },
+    "A-R01": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "axisSource": "catalog",
+      "parent": "H-01"
+    },
+    "A-R02": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "axisSource": "catalog",
+      "parent": "A-R03"
+    },
+    "A-R03": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "axisSource": "catalog",
+      "parent": "H-01"
+    },
+    "A-R04": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "axisSource": "provisional",
+      "parent": "H-01"
+    },
+    "A-L01": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "axisSource": "catalog",
+      "parent": "H-01"
+    },
+    "A-L02": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "axisSource": "catalog",
+      "parent": "A-L03"
+    },
+    "A-L03": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "axisSource": "catalog",
+      "parent": "H-01"
+    },
+    "A-L04": {
+      "value": 0,
+      "unit": "deg",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "axisSource": "provisional",
+      "parent": "H-01"
+    }
+  }
+}

@@ -1,0 +1,8029 @@
+{
+  "version": 2,
+  "preparedAssetSha256": "5d323057a123122ef5535ae063669f0a139b8800fb2bf83565c2589b624920ad",
+  "purpose": "Pivot catalog and standalone manual posing study; source geometry and production animations unchanged",
+  "frame": {
+    "axes": {
+      "x": "aircraft right",
+      "y": "up",
+      "z": "aft; nose is -Z"
+    },
+    "origin": "eight-wing airframe datum, before scene placement of either aircraft",
+    "metresPerLocalUnit": 1.4103683,
+    "airframeLengthM": 22.86,
+    "objScale": 0.5828436,
+    "objDatum": [
+      0,
+      3.33545,
+      8.622263
+    ],
+    "frontMirrorMaxVertexErrorM": 8.32e-05,
+    "axisConvention": "Unoriented unit axes in the ground-rest pose; +/- axes describe the same hinge. No rotation sign or limits inferred."
+  },
+  "sources": {
+    "Ornithopter.obj": {
+      "sha256": "1f7f9d6c2d8cf2243e1c71c8de6c3078278c38e3181bbfc3e3fe0c8ad2ca8407"
+    },
+    "Ornithopter.FBX": {
+      "sha256": "7858db848e5536a93d2ae2034d120164cfa985c1cafc45276c9cd154e104295a"
+    },
+    "cgtrader_optimized_Ornithopter.FBX": {
+      "sha256": "0509e67ce2ef7a303d8b36728800b2f6a43046cdfbe7cc69b1271cac16b0a9ac"
+    },
+    "Ornithopter.dae": {
+      "sha256": "f854fda3b8d949bf4c9d7aa68dd2e8045148c936ec4d1a9bb628f4c7f98aa0d4"
+    },
+    "orthinopter.blend": {
+      "sha256": "547d828b6979b6d90fdbd03689d67c3e434fb3206242f94de69f60251d5538a1"
+    },
+    "Ornithopter_v3.STL": {
+      "sha256": "bf163e8c91eb2310776424cce288778e70ea095d2ea8a7f3f2ac69660d540d43"
+    },
+    "Ornithopterv_glass.STL": {
+      "sha256": "433a96136adaf2355d59cfaf2a078c5347d4018aedae8eccdb04c611f628f0b1"
+    },
+    "orniThopter.bip": {
+      "sha256": "fa6c62ec973000d1c216ad0294d6e548a8f7b34e9a48335ca891bf5c38c6d663"
+    },
+    "Ornithopter.max": {
+      "sha256": "87c726ccde01c40f78ab38670d33ec2a524cdc09954a6ec4c9e842559c1e80bc"
+    }
+  },
+  "formatReview": {
+    "OBJ": "Ground-rest geometry and visible hardware used for measurements; 75 undercarriage connected components.",
+    "originalFBX": "Original object-level pivots retained; no separate internal gear-joint models.",
+    "optimizedFBX": "Generic translated object origins; does not retain the useful original gear pivots.",
+    "DAE": "Same named static assemblies with generic origins; no animation or skin controllers.",
+    "BLEND": "17 object blocks including camera/light, 15 mesh blocks, no armature or action blocks. No additional bone rig found.",
+    "STL": "Flattened ASCII triangle surfaces, no named articulation nodes or pivot metadata. Different export frame/scale; not substituted into scene.",
+    "BIP": "KeyShot scene format, not a skeletal Biped motion file. Named gear groups/transforms agree with original FBX; no finer joint hierarchy identified.",
+    "MAX": "Native 3ds Max compound file present; no installed native reader, so its scene/rig was not inspected."
+  },
+  "flightReference": {
+    "path": "reference-images/ornithopter-futuristic-helicopter-with-two-propellers-3d-model-c0ede6de28.jpg",
+    "observations": [
+      "Front skids tuck lengthwise under the nose, close to the belly.",
+      "Visible front leg pins remain exposed; gear does not disappear into a closed bay.",
+      "Single oblique view does not establish exact joint angles, slide distance, or hidden ramp linkage."
+    ],
+    "additionalViews": [
+      "08a01f3d66",
+      "126e069204",
+      "2326d8d1f0",
+      "3b761979c5",
+      "457b590097",
+      "c27090aa16"
+    ]
+  },
+  "slide": {
+    "id": "front-slide",
+    "jointIds": [
+      "F-R01",
+      "F-L01"
+    ],
+    "coupled": true,
+    "type": "prismatic",
+    "axis": [
+      0,
+      0,
+      1
+    ],
+    "parent": "airframe",
+    "travelM": 0.5,
+    "travelLocal": 0.3545173,
+    "travelSource": "User approximate half of one 1 m grid square; not a verified hard stop.",
+    "limitsVerified": false,
+    "guideHardware": [
+      {
+        "firstVertex": 10302,
+        "vertexCount": 20,
+        "boundsLocal": [
+          [
+            0.1598157,
+            -1.2786715,
+            -3.6307877
+          ],
+          [
+            0.1991577,
+            -1.1349423,
+            -1.3720938
+          ]
+        ],
+        "boundsM": [
+          [
+            0.225399,
+            -1.8033978,
+            -5.120748
+          ],
+          [
+            0.2808857,
+            -1.6006867,
+            -1.9351576
+          ]
+        ]
+      },
+      {
+        "firstVertex": 10306,
+        "vertexCount": 20,
+        "boundsLocal": [
+          [
+            -0.185694,
+            -1.2786715,
+            -3.6307877
+          ],
+          [
+            -0.143671,
+            -1.1349423,
+            -1.3720938
+          ]
+        ],
+        "boundsM": [
+          [
+            -0.2618969,
+            -1.8033978,
+            -5.120748
+          ],
+          [
+            -0.202629,
+            -1.6006867,
+            -1.9351576
+          ]
+        ]
+      },
+      {
+        "firstVertex": 10342,
+        "vertexCount": 84,
+        "boundsLocal": [
+          [
+            -0.1403487,
+            -1.2786715,
+            -3.6307877
+          ],
+          [
+            0.1580089,
+            -1.1386725,
+            -1.3568815
+          ]
+        ],
+        "boundsM": [
+          [
+            -0.1979434,
+            -1.8033978,
+            -5.120748
+          ],
+          [
+            0.2228507,
+            -1.6059476,
+            -1.9137027
+          ]
+        ]
+      },
+      {
+        "firstVertex": 10426,
+        "vertexCount": 26,
+        "boundsLocal": [
+          [
+            0.1107986,
+            -1.4627335,
+            -3.0292931
+          ],
+          [
+            0.1764268,
+            -1.232452,
+            -1.545956
+          ]
+        ],
+        "boundsM": [
+          [
+            0.1562668,
+            -2.062993,
+            -4.272419
+          ],
+          [
+            0.2488268,
+            -1.7382113,
+            -2.1803674
+          ]
+        ]
+      },
+      {
+        "firstVertex": 10452,
+        "vertexCount": 26,
+        "boundsLocal": [
+          [
+            -0.1661687,
+            -1.4627335,
+            -3.0292931
+          ],
+          [
+            -0.1005988,
+            -1.232452,
+            -1.545956
+          ]
+        ],
+        "boundsM": [
+          [
+            -0.2343591,
+            -2.062993,
+            -4.272419
+          ],
+          [
+            -0.1418814,
+            -1.7382113,
+            -2.1803674
+          ]
+        ]
+      },
+      {
+        "firstVertex": 10478,
+        "vertexCount": 44,
+        "boundsLocal": [
+          [
+            -0.0957029,
+            -1.4627335,
+            -3.0292931
+          ],
+          [
+            0.1045621,
+            -1.1308624,
+            -1.2272571
+          ]
+        ],
+        "boundsM": [
+          [
+            -0.1349763,
+            -2.062993,
+            -4.272419
+          ],
+          [
+            0.1474711,
+            -1.5949325,
+            -1.7308845
+          ]
+        ]
+      },
+      {
+        "firstVertex": 10876,
+        "vertexCount": 156,
+        "boundsLocal": [
+          [
+            0.2134373,
+            -1.3904026,
+            -1.7925572
+          ],
+          [
+            0.5832516,
+            -1.2952826,
+            -1.59474
+          ]
+        ],
+        "boundsM": [
+          [
+            0.3010252,
+            -1.9609798,
+            -2.5281659
+          ],
+          [
+            0.8225996,
+            -1.8268256,
+            -2.2491708
+          ]
+        ]
+      },
+      {
+        "firstVertex": 11002,
+        "vertexCount": 48,
+        "boundsLocal": [
+          [
+            0.190415,
+            -1.3247162,
+            -1.7910418
+          ],
+          [
+            0.3750599,
+            -1.2949911,
+            -1.595964
+          ]
+        ],
+        "boundsM": [
+          [
+            0.2685553,
+            -1.8683378,
+            -2.5260286
+          ],
+          [
+            0.5289726,
+            -1.8264144,
+            -2.2508971
+          ]
+        ]
+      },
+      {
+        "firstVertex": 11006,
+        "vertexCount": 48,
+        "boundsLocal": [
+          [
+            0.190415,
+            -1.3902861,
+            -1.7870784
+          ],
+          [
+            0.3750599,
+            -1.3606193,
+            -1.592059
+          ]
+        ],
+        "boundsM": [
+          [
+            0.2685553,
+            -1.9608155,
+            -2.5204388
+          ],
+          [
+            0.5289726,
+            -1.9189744,
+            -2.2453896
+          ]
+        ]
+      },
+      {
+        "firstVertex": 11128,
+        "vertexCount": 45,
+        "boundsLocal": [
+          [
+            0.1737457,
+            -1.4214099,
+            -1.7993764
+          ],
+          [
+            0.1929795,
+            -1.2590297,
+            -1.5805187
+          ]
+        ],
+        "boundsM": [
+          [
+            0.2450454,
+            -2.0047115,
+            -2.5377835
+          ],
+          [
+            0.2721722,
+            -1.7756956,
+            -2.2291135
+          ]
+        ]
+      },
+      {
+        "firstVertex": 11173,
+        "vertexCount": 156,
+        "boundsLocal": [
+          [
+            -0.5666406,
+            -1.3904026,
+            -1.7925572
+          ],
+          [
+            -0.1968263,
+            -1.2952826,
+            -1.59474
+          ]
+        ],
+        "boundsM": [
+          [
+            -0.799172,
+            -1.9609798,
+            -2.5281659
+          ],
+          [
+            -0.2775976,
+            -1.8268256,
+            -2.2491708
+          ]
+        ]
+      },
+      {
+        "firstVertex": 11299,
+        "vertexCount": 48,
+        "boundsLocal": [
+          [
+            -0.3584488,
+            -1.3247162,
+            -1.7910418
+          ],
+          [
+            -0.1738623,
+            -1.2949911,
+            -1.595964
+          ]
+        ],
+        "boundsM": [
+          [
+            -0.5055448,
+            -1.8683378,
+            -2.5260286
+          ],
+          [
+            -0.2452099,
+            -1.8264144,
+            -2.2508971
+          ]
+        ]
+      },
+      {
+        "firstVertex": 11303,
+        "vertexCount": 48,
+        "boundsLocal": [
+          [
+            -0.3584488,
+            -1.3902861,
+            -1.7870784
+          ],
+          [
+            -0.1738623,
+            -1.3606193,
+            -1.592059
+          ]
+        ],
+        "boundsM": [
+          [
+            -0.5055448,
+            -1.9608155,
+            -2.5204388
+          ],
+          [
+            -0.2452099,
+            -1.9189744,
+            -2.2453896
+          ]
+        ]
+      },
+      {
+        "firstVertex": 11425,
+        "vertexCount": 45,
+        "boundsLocal": [
+          [
+            -0.1763685,
+            -1.4214099,
+            -1.7993764
+          ],
+          [
+            -0.1571346,
+            -1.2590297,
+            -1.5805187
+          ]
+        ],
+        "boundsM": [
+          [
+            -0.2487445,
+            -2.0047115,
+            -2.5377835
+          ],
+          [
+            -0.2216177,
+            -1.7756956,
+            -2.2291135
+          ]
+        ]
+      }
+    ],
+    "notes": "Move the complete front carriage and its chassis-side swivel fittings together along the center spine. The front mesh objects alone exclude mount fittings baked into Fuz. Guide envelopes are measured. Cheeks/back plates are assigned to the shared slide; tongues/outer forks move under their respective inner swivels. Rail end-stop contacts remain to solve."
+  },
+  "poseRig": {
+    "version": 1,
+    "mirroredPairControls": true,
+    "controlCount": 21,
+    "closedLinkagesSolved": false,
+    "collisionLimitsSolved": false,
+    "frontSlidesCoupled": true,
+    "notes": "Manual rigid-component pose tree. All controls are 1 DoF; provisional axes and open closure seats are explicitly identified. No mesh scaling or synthetic hidden mechanism."
+  },
+  "joints": [
+    {
+      "id": "F-R01",
+      "label": "Sliding carriage bracket R",
+      "group": "front",
+      "centerLocal": [
+        0.1833626,
+        -1.3402198,
+        -1.6899476
+      ],
+      "centerM": [
+        0.2586088,
+        -1.8902036,
+        -2.3834485
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "status": "user_confirmed_slide",
+      "components": [
+        {
+          "object": "Fuz",
+          "component": 134
+        },
+        {
+          "object": "Fuz",
+          "component": 135
+        },
+        {
+          "object": "Fuz",
+          "component": 136
+        }
+      ],
+      "proposedParent": "airframe",
+      "notes": "Upper/lower cheeks and back plate slide aft together along the fixed center rib. R/L brackets are coupled as the user-described U-shaped carriage; the unseen joining bridge and piston are not invented as mesh geometry.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "prismatic",
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "axisSource": "catalog",
+        "parent": "airframe",
+        "unit": "m",
+        "min": 0,
+        "max": 0.5,
+        "step": 0.001,
+        "coupling": "front-carriage"
+      },
+      "displayColor": "#7b61a8",
+      "visualAssembly": "F-01"
+    },
+    {
+      "id": "F-R02",
+      "label": "Inner tongue swivel R",
+      "group": "front",
+      "centerLocal": [
+        0.2782105,
+        -1.3425286,
+        -1.6897584
+      ],
+      "centerM": [
+        0.3923793,
+        -1.8934599,
+        -2.3831817
+      ],
+      "axis": [
+        0.000279,
+        0.9982005,
+        -0.0599646
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "Fuz",
+          "component": 133
+        },
+        {
+          "object": "Fuz",
+          "component": 134
+        },
+        {
+          "object": "Fuz",
+          "component": 135
+        }
+      ],
+      "proposedParent": "F-R01",
+      "notes": "Near-vertical inner swivel measured from the rounded cheek ends. Its tongue is part of the outer fork component. The source tongue arc and cheek arc centers differ slightly; retain authored geometry and use the cheek axis for the manual pose.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.000279,
+          0.9982005,
+          -0.0599646
+        ],
+        "axisSource": "catalog",
+        "parent": "F-R01",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#d25c91",
+      "visualAssembly": "F-02"
+    },
+    {
+      "id": "F-R03",
+      "label": "Chassis swivel sleeve R",
+      "group": "front",
+      "centerLocal": [
+        0.4650587,
+        -1.3709517,
+        -1.6946846
+      ],
+      "centerM": [
+        0.6559041,
+        -1.9335469,
+        -2.3901294
+      ],
+      "axis": [
+        -0.000354,
+        0.9988041,
+        -0.0488907
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "nose_gear_R",
+          "component": 2
+        },
+        {
+          "object": "nose_gear_R",
+          "component": 10
+        }
+      ],
+      "proposedParent": "F-R02",
+      "notes": "Near-vertical sleeve. Cap normals and cap-center line differ by about 3 degrees in the baked mesh; resolve the intended swivel axis before rigging.",
+      "rotationLimitsDegrees": null,
+      "previousId": "F-R01",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          -0.000354,
+          0.9988041,
+          -0.0488907
+        ],
+        "axisSource": "catalog",
+        "parent": "F-R02",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#3a93c5",
+      "visualAssembly": "F-03"
+    },
+    {
+      "id": "F-R04",
+      "label": "Forward leg upper pin R",
+      "group": "front",
+      "centerLocal": [
+        1.2052502,
+        -1.8770824,
+        -3.6777273
+      ],
+      "centerM": [
+        1.6998467,
+        -2.6473776,
+        -5.1869501
+      ],
+      "axis": [
+        0.9402437,
+        0.0002299,
+        0.3405023
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "nose_gear_R",
+          "component": 1
+        },
+        {
+          "object": "nose_gear_R",
+          "component": 2
+        },
+        {
+          "object": "nose_gear_R",
+          "component": 3
+        }
+      ],
+      "proposedParent": "F-R03",
+      "notes": "Transverse pin canted approximately 20 degrees from X. Adjacent half-round leg seat is about 0.0113 local units higher than the pin center; preserve the source pose, do not silently snap it.",
+      "rotationLimitsDegrees": null,
+      "previousId": "F-R02",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9402437,
+          0.0002299,
+          0.3405023
+        ],
+        "axisSource": "catalog",
+        "parent": "F-R03",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#70a34c",
+      "visualAssembly": "F-04"
+    },
+    {
+      "id": "F-R05",
+      "label": "Forward leg lower round seat R",
+      "group": "front",
+      "centerLocal": [
+        1.2706505,
+        -2.0250131,
+        -3.8571688
+      ],
+      "centerM": [
+        1.7920853,
+        -2.8560144,
+        -5.4400286
+      ],
+      "axis": [
+        0.9398714,
+        -0.0004492,
+        0.3415284
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "nose_gear_R",
+          "component": 0
+        },
+        {
+          "object": "nose_gear_R",
+          "component": 1
+        }
+      ],
+      "proposedParent": "F-R04",
+      "notes": "Center of the lower half-round end of the forward ankle link; an indicated hinge seat, not a separately named bone.",
+      "rotationLimitsDegrees": null,
+      "previousId": "F-R03",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9398714,
+          -0.0004492,
+          0.3415284
+        ],
+        "axisSource": "catalog",
+        "parent": "F-R04",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#d4aa38",
+      "visualAssembly": "F-05"
+    },
+    {
+      "id": "F-R06",
+      "label": "Diagonal actuator lower pin R",
+      "group": "front",
+      "centerLocal": [
+        1.0726654,
+        -2.2137567,
+        -3.3199135
+      ],
+      "centerM": [
+        1.5128533,
+        -3.1222123,
+        -4.6823009
+      ],
+      "axis": [
+        0.9395997,
+        0.0,
+        0.3422754
+      ],
+      "status": "inferred_attachment",
+      "components": [
+        {
+          "object": "nose_gear_R",
+          "component": 4
+        },
+        {
+          "object": "nose_gear_R",
+          "component": 5
+        },
+        {
+          "object": "nose_gear_R",
+          "component": 6
+        }
+      ],
+      "proposedParent": "F-R05",
+      "notes": "Paired fastener centers indicate the link attachment. Exact bearing axis/center is not supplied as a circular pin or authored pivot.",
+      "rotationLimitsDegrees": null,
+      "previousId": "F-R04",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9395997,
+          0.0,
+          0.3422754
+        ],
+        "axisSource": "catalog",
+        "parent": "F-R07",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#28a59a",
+      "visualAssembly": "F-06"
+    },
+    {
+      "id": "F-R07",
+      "label": "Diagonal actuator upper pin R",
+      "group": "front",
+      "centerLocal": [
+        1.0040938,
+        -1.8875391,
+        -3.131553
+      ],
+      "centerM": [
+        1.4161422,
+        -2.6621254,
+        -4.4166432
+      ],
+      "axis": [
+        0.9397634,
+        0.0,
+        0.3418256
+      ],
+      "status": "inferred_attachment",
+      "components": [
+        {
+          "object": "nose_gear_R",
+          "component": 7
+        },
+        {
+          "object": "nose_gear_R",
+          "component": 8
+        },
+        {
+          "object": "nose_gear_R",
+          "component": 6
+        }
+      ],
+      "proposedParent": "F-R03",
+      "notes": "Paired fastener centers indicate the link attachment. Exact bearing axis/center is not supplied as a circular pin or authored pivot.",
+      "rotationLimitsDegrees": null,
+      "previousId": "F-R05",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9397634,
+          0.0,
+          0.3418256
+        ],
+        "axisSource": "catalog",
+        "parent": "F-R03",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#dc6b54",
+      "visualAssembly": "F-07"
+    },
+    {
+      "id": "F-R08",
+      "label": "Aft brace lower seat R",
+      "group": "front",
+      "centerLocal": [
+        0.9276685,
+        -2.1932698,
+        -2.9213559
+      ],
+      "centerM": [
+        1.3083543,
+        -3.0933182,
+        -4.1201878
+      ],
+      "axis": null,
+      "status": "inferred_attachment",
+      "components": [
+        {
+          "object": "nose_gear_R",
+          "component": 9
+        },
+        {
+          "object": "nose_gear_R",
+          "component": 0
+        }
+      ],
+      "proposedParent": "F-R05",
+      "notes": "Square-ended fork meets an attachment seat. Marker is an end-band estimate, not a measured hinge center; no circular pin or axis is modeled here.",
+      "rotationLimitsDegrees": null,
+      "previousId": "F-R06",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9402437,
+          0.0002299,
+          0.3405023
+        ],
+        "axisSource": "provisional",
+        "parent": "F-R09",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#8f78bd",
+      "visualAssembly": "F-08"
+    },
+    {
+      "id": "F-R09",
+      "label": "Aft brace upper seat R",
+      "group": "front",
+      "centerLocal": [
+        0.744588,
+        -1.6997636,
+        -2.4183647
+      ],
+      "centerM": [
+        1.0501433,
+        -2.3972927,
+        -3.410785
+      ],
+      "axis": null,
+      "status": "inferred_attachment",
+      "components": [
+        {
+          "object": "nose_gear_R",
+          "component": 9
+        },
+        {
+          "object": "nose_gear_R",
+          "component": 2
+        }
+      ],
+      "proposedParent": "F-R03",
+      "notes": "Square-ended fork meets an attachment seat. Marker is an end-band estimate, not a measured hinge center; no circular pin or axis is modeled here.",
+      "rotationLimitsDegrees": null,
+      "previousId": "F-R07",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9402437,
+          0.0002299,
+          0.3405023
+        ],
+        "axisSource": "provisional",
+        "parent": "F-R03",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#ba853e",
+      "visualAssembly": "F-09"
+    },
+    {
+      "id": "F-L01",
+      "label": "Sliding carriage bracket L",
+      "group": "front",
+      "centerLocal": [
+        -0.1667516,
+        -1.3402198,
+        -1.6899476
+      ],
+      "centerM": [
+        -0.2351811,
+        -1.8902036,
+        -2.3834485
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "status": "user_confirmed_slide",
+      "components": [
+        {
+          "object": "Fuz",
+          "component": 138
+        },
+        {
+          "object": "Fuz",
+          "component": 139
+        },
+        {
+          "object": "Fuz",
+          "component": 140
+        }
+      ],
+      "proposedParent": "airframe",
+      "notes": "Upper/lower cheeks and back plate slide aft together along the fixed center rib. R/L brackets are coupled as the user-described U-shaped carriage; the unseen joining bridge and piston are not invented as mesh geometry.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "prismatic",
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "axisSource": "catalog",
+        "parent": "airframe",
+        "unit": "m",
+        "min": 0,
+        "max": 0.5,
+        "step": 0.001,
+        "coupling": "front-carriage"
+      },
+      "displayColor": "#7b61a8",
+      "visualAssembly": "F-01"
+    },
+    {
+      "id": "F-L02",
+      "label": "Inner tongue swivel L",
+      "group": "front",
+      "centerLocal": [
+        -0.2616201,
+        -1.3425421,
+        -1.6897573
+      ],
+      "centerM": [
+        -0.3689807,
+        -1.8934788,
+        -2.3831802
+      ],
+      "axis": [
+        8.45e-05,
+        0.9982027,
+        -0.0599287
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "Fuz",
+          "component": 137
+        },
+        {
+          "object": "Fuz",
+          "component": 138
+        },
+        {
+          "object": "Fuz",
+          "component": 139
+        }
+      ],
+      "proposedParent": "F-L01",
+      "notes": "Near-vertical inner swivel measured from the rounded cheek ends. Its tongue is part of the outer fork component. The source tongue arc and cheek arc centers differ slightly; retain authored geometry and use the cheek axis for the manual pose.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          8.45e-05,
+          0.9982027,
+          -0.0599287
+        ],
+        "axisSource": "catalog",
+        "parent": "F-L01",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#d25c91",
+      "visualAssembly": "F-02"
+    },
+    {
+      "id": "F-L03",
+      "label": "Chassis swivel sleeve L",
+      "group": "front",
+      "centerLocal": [
+        -0.4650587,
+        -1.3709517,
+        -1.6946846
+      ],
+      "centerM": [
+        -0.6559041,
+        -1.9335469,
+        -2.3901294
+      ],
+      "axis": [
+        0.000354,
+        0.9988041,
+        -0.0488907
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "nose_gear_L",
+          "component": 2
+        },
+        {
+          "object": "nose_gear_L",
+          "component": 10
+        }
+      ],
+      "proposedParent": "F-L02",
+      "notes": "Near-vertical sleeve. Cap normals and cap-center line differ by about 3 degrees in the baked mesh; resolve the intended swivel axis before rigging.",
+      "rotationLimitsDegrees": null,
+      "previousId": "F-L01",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.000354,
+          0.9988041,
+          -0.0488907
+        ],
+        "axisSource": "catalog",
+        "parent": "F-L02",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#3a93c5",
+      "visualAssembly": "F-03"
+    },
+    {
+      "id": "F-L04",
+      "label": "Forward leg upper pin L",
+      "group": "front",
+      "centerLocal": [
+        -1.2052502,
+        -1.8770824,
+        -3.6777273
+      ],
+      "centerM": [
+        -1.6998467,
+        -2.6473776,
+        -5.1869501
+      ],
+      "axis": [
+        -0.9402437,
+        0.0002299,
+        0.3405023
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "nose_gear_L",
+          "component": 1
+        },
+        {
+          "object": "nose_gear_L",
+          "component": 2
+        },
+        {
+          "object": "nose_gear_L",
+          "component": 3
+        }
+      ],
+      "proposedParent": "F-L03",
+      "notes": "Transverse pin canted approximately 20 degrees from X. Adjacent half-round leg seat is about 0.0113 local units higher than the pin center; preserve the source pose, do not silently snap it.",
+      "rotationLimitsDegrees": null,
+      "previousId": "F-L02",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          -0.9402437,
+          0.0002299,
+          0.3405023
+        ],
+        "axisSource": "catalog",
+        "parent": "F-L03",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#70a34c",
+      "visualAssembly": "F-04"
+    },
+    {
+      "id": "F-L05",
+      "label": "Forward leg lower round seat L",
+      "group": "front",
+      "centerLocal": [
+        -1.2706505,
+        -2.0250131,
+        -3.8571688
+      ],
+      "centerM": [
+        -1.7920853,
+        -2.8560144,
+        -5.4400286
+      ],
+      "axis": [
+        -0.9398714,
+        -0.0004492,
+        0.3415284
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "nose_gear_L",
+          "component": 0
+        },
+        {
+          "object": "nose_gear_L",
+          "component": 1
+        }
+      ],
+      "proposedParent": "F-L04",
+      "notes": "Center of the lower half-round end of the forward ankle link; an indicated hinge seat, not a separately named bone.",
+      "rotationLimitsDegrees": null,
+      "previousId": "F-L03",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          -0.9398714,
+          -0.0004492,
+          0.3415284
+        ],
+        "axisSource": "catalog",
+        "parent": "F-L04",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#d4aa38",
+      "visualAssembly": "F-05"
+    },
+    {
+      "id": "F-L06",
+      "label": "Diagonal actuator lower pin L",
+      "group": "front",
+      "centerLocal": [
+        -1.0726654,
+        -2.2137567,
+        -3.3199135
+      ],
+      "centerM": [
+        -1.5128533,
+        -3.1222123,
+        -4.6823009
+      ],
+      "axis": [
+        -0.9395997,
+        0.0,
+        0.3422754
+      ],
+      "status": "inferred_attachment",
+      "components": [
+        {
+          "object": "nose_gear_L",
+          "component": 4
+        },
+        {
+          "object": "nose_gear_L",
+          "component": 5
+        },
+        {
+          "object": "nose_gear_L",
+          "component": 6
+        }
+      ],
+      "proposedParent": "F-L05",
+      "notes": "Paired fastener centers indicate the link attachment. Exact bearing axis/center is not supplied as a circular pin or authored pivot.",
+      "rotationLimitsDegrees": null,
+      "previousId": "F-L04",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          -0.9395997,
+          0.0,
+          0.3422754
+        ],
+        "axisSource": "catalog",
+        "parent": "F-L07",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#28a59a",
+      "visualAssembly": "F-06"
+    },
+    {
+      "id": "F-L07",
+      "label": "Diagonal actuator upper pin L",
+      "group": "front",
+      "centerLocal": [
+        -1.0040938,
+        -1.8875391,
+        -3.131553
+      ],
+      "centerM": [
+        -1.4161422,
+        -2.6621254,
+        -4.4166432
+      ],
+      "axis": [
+        -0.9397634,
+        0.0,
+        0.3418256
+      ],
+      "status": "inferred_attachment",
+      "components": [
+        {
+          "object": "nose_gear_L",
+          "component": 7
+        },
+        {
+          "object": "nose_gear_L",
+          "component": 8
+        },
+        {
+          "object": "nose_gear_L",
+          "component": 6
+        }
+      ],
+      "proposedParent": "F-L03",
+      "notes": "Paired fastener centers indicate the link attachment. Exact bearing axis/center is not supplied as a circular pin or authored pivot.",
+      "rotationLimitsDegrees": null,
+      "previousId": "F-L05",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          -0.9397634,
+          0.0,
+          0.3418256
+        ],
+        "axisSource": "catalog",
+        "parent": "F-L03",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#dc6b54",
+      "visualAssembly": "F-07"
+    },
+    {
+      "id": "F-L08",
+      "label": "Aft brace lower seat L",
+      "group": "front",
+      "centerLocal": [
+        -0.9276685,
+        -2.1932698,
+        -2.9213559
+      ],
+      "centerM": [
+        -1.3083543,
+        -3.0933182,
+        -4.1201878
+      ],
+      "axis": null,
+      "status": "inferred_attachment",
+      "components": [
+        {
+          "object": "nose_gear_L",
+          "component": 9
+        },
+        {
+          "object": "nose_gear_L",
+          "component": 0
+        }
+      ],
+      "proposedParent": "F-L05",
+      "notes": "Square-ended fork meets an attachment seat. Marker is an end-band estimate, not a measured hinge center; no circular pin or axis is modeled here.",
+      "rotationLimitsDegrees": null,
+      "previousId": "F-L06",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          -0.9402437,
+          0.0002299,
+          0.3405023
+        ],
+        "axisSource": "provisional",
+        "parent": "F-L09",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#8f78bd",
+      "visualAssembly": "F-08"
+    },
+    {
+      "id": "F-L09",
+      "label": "Aft brace upper seat L",
+      "group": "front",
+      "centerLocal": [
+        -0.744588,
+        -1.6997636,
+        -2.4183647
+      ],
+      "centerM": [
+        -1.0501433,
+        -2.3972927,
+        -3.410785
+      ],
+      "axis": null,
+      "status": "inferred_attachment",
+      "components": [
+        {
+          "object": "nose_gear_L",
+          "component": 9
+        },
+        {
+          "object": "nose_gear_L",
+          "component": 2
+        }
+      ],
+      "proposedParent": "F-L03",
+      "notes": "Square-ended fork meets an attachment seat. Marker is an end-band estimate, not a measured hinge center; no circular pin or axis is modeled here.",
+      "rotationLimitsDegrees": null,
+      "previousId": "F-L07",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          -0.9402437,
+          0.0002299,
+          0.3405023
+        ],
+        "axisSource": "provisional",
+        "parent": "F-L03",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#ba853e",
+      "visualAssembly": "F-09"
+    },
+    {
+      "id": "B-R01",
+      "label": "Ramp-side transverse hub R",
+      "group": "rear",
+      "centerLocal": [
+        0.4150971,
+        -1.5483517,
+        1.496807
+      ],
+      "centerM": [
+        0.5854398,
+        -2.1837463,
+        2.1110492
+      ],
+      "axis": [
+        0.9996158,
+        -0.0005238,
+        -0.0277121
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "apparel",
+          "component": 14
+        },
+        {
+          "object": "apparel",
+          "component": 16
+        },
+        {
+          "object": "apparel",
+          "component": 12
+        }
+      ],
+      "proposedParent": "H-01",
+      "notes": "Coaxial hub ring, housing and end pin; independent of the lower leg pins.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9996158,
+          -0.0005238,
+          -0.0277121
+        ],
+        "axisSource": "catalog",
+        "parent": "H-01",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#337c83",
+      "visualAssembly": "B-01"
+    },
+    {
+      "id": "B-R02",
+      "label": "Near-vertical rear swivel R",
+      "group": "rear",
+      "centerLocal": [
+        0.4682739,
+        -1.6099138,
+        1.4971229
+      ],
+      "centerM": [
+        0.6604386,
+        -2.2705715,
+        2.1114947
+      ],
+      "axis": [
+        0.0009857,
+        0.9996515,
+        -0.0263784
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "apparel",
+          "component": 18
+        },
+        {
+          "object": "Back_Gear",
+          "component": 11
+        }
+      ],
+      "proposedParent": "B-R01",
+      "notes": "The ramp sleeve and rear-gear vertical sleeve share the same mounting region. Their axes and centers are slightly inconsistent in the authored mesh; linkage intent requires confirmation.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.0009857,
+          0.9996515,
+          -0.0263784
+        ],
+        "axisSource": "catalog",
+        "parent": "B-R01",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#b54e6d",
+      "visualAssembly": "B-02"
+    },
+    {
+      "id": "B-R03",
+      "label": "Short upper clevis pin R",
+      "group": "rear",
+      "centerLocal": [
+        0.4660537,
+        -1.7006978,
+        1.496731
+      ],
+      "centerM": [
+        0.6573074,
+        -2.3986103,
+        2.110942
+      ],
+      "axis": [
+        0.9740018,
+        -0.0015664,
+        0.2265349
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "Back_Gear",
+          "component": 9
+        }
+      ],
+      "proposedParent": "B-R02",
+      "notes": "Canted transverse pin in the short upper clevis. Ring planes are not perfectly parallel/coaxial; axis is the mean fitted ring normal.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9740018,
+          -0.0015664,
+          0.2265349
+        ],
+        "axisSource": "catalog",
+        "parent": "B-R02",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#5268ad",
+      "visualAssembly": "B-03"
+    },
+    {
+      "id": "B-R04",
+      "label": "Main rear leg upper pin R",
+      "group": "rear",
+      "centerLocal": [
+        0.5245003,
+        -1.7025501,
+        1.2644581
+      ],
+      "centerM": [
+        0.7397386,
+        -2.4012227,
+        1.7833517
+      ],
+      "axis": [
+        0.9679845,
+        -0.0056885,
+        0.2509455
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "Back_Gear",
+          "component": 7
+        },
+        {
+          "object": "Back_Gear",
+          "component": 5
+        }
+      ],
+      "proposedParent": "B-R03",
+      "notes": "Large canted transverse joint approximately 15 degrees from X. Cap normals vary slightly across this mesh.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9679845,
+          -0.0056885,
+          0.2509455
+        ],
+        "axisSource": "catalog",
+        "parent": "B-R03",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#a1ad39",
+      "visualAssembly": "B-04"
+    },
+    {
+      "id": "B-R05",
+      "label": "Rear lower knuckle R",
+      "group": "rear",
+      "centerLocal": [
+        0.9085367,
+        -2.096576,
+        -0.1850453
+      ],
+      "centerM": [
+        1.2813713,
+        -2.9569444,
+        -0.260982
+      ],
+      "axis": null,
+      "status": "inferred_attachment",
+      "components": [
+        {
+          "object": "Back_Gear",
+          "component": 3
+        },
+        {
+          "object": "Back_Gear",
+          "component": 5
+        }
+      ],
+      "proposedParent": "B-R04",
+      "notes": "Faceted link at the leg/shoe junction. Its bounding center is a locator only; no unique axle center or hinge axis is defined by circular geometry.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9679845,
+          -0.0056885,
+          0.2509455
+        ],
+        "axisSource": "provisional",
+        "parent": "B-R04",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#9a6c4d",
+      "visualAssembly": "B-05"
+    },
+    {
+      "id": "B-R06",
+      "label": "Rear skid/knuckle interface R",
+      "group": "rear",
+      "centerLocal": [
+        0.9280779,
+        -2.2434538,
+        -0.2555378
+      ],
+      "centerM": [
+        1.3089316,
+        -3.1640962,
+        -0.3604024
+      ],
+      "axis": null,
+      "status": "inferred_attachment",
+      "components": [
+        {
+          "object": "Back_Gear",
+          "component": 3
+        },
+        {
+          "object": "Back_Gear",
+          "component": 1
+        }
+      ],
+      "proposedParent": "B-R05",
+      "notes": "Lower contact-band estimate. Whether this seam is a second movable joint or a fixed shoe attachment cannot be established from the supplied static mesh.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9679845,
+          -0.0056885,
+          0.2509455
+        ],
+        "axisSource": "provisional",
+        "parent": "B-R05",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#56a4a2",
+      "visualAssembly": "B-06"
+    },
+    {
+      "id": "B-L01",
+      "label": "Ramp-side transverse hub L",
+      "group": "rear",
+      "centerLocal": [
+        -0.4151157,
+        -1.5483968,
+        1.4968435
+      ],
+      "centerM": [
+        -0.585466,
+        -2.1838097,
+        2.1111007
+      ],
+      "axis": [
+        0.9996133,
+        -0.0001297,
+        0.0278062
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "apparel",
+          "component": 13
+        },
+        {
+          "object": "apparel",
+          "component": 15
+        },
+        {
+          "object": "apparel",
+          "component": 11
+        }
+      ],
+      "proposedParent": "H-01",
+      "notes": "Coaxial hub ring, housing and end pin; independent of the lower leg pins.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9996133,
+          -0.0001297,
+          0.0278062
+        ],
+        "axisSource": "catalog",
+        "parent": "H-01",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#337c83",
+      "visualAssembly": "B-01"
+    },
+    {
+      "id": "B-L02",
+      "label": "Near-vertical rear swivel L",
+      "group": "rear",
+      "centerLocal": [
+        -0.4683311,
+        -1.6099058,
+        1.4971932
+      ],
+      "centerM": [
+        -0.6605194,
+        -2.2705602,
+        2.1115938
+      ],
+      "axis": [
+        -0.0003496,
+        0.9996533,
+        -0.026329
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "apparel",
+          "component": 17
+        },
+        {
+          "object": "Back_Gear",
+          "component": 10
+        }
+      ],
+      "proposedParent": "B-L01",
+      "notes": "The ramp sleeve and rear-gear vertical sleeve share the same mounting region. Their axes and centers are slightly inconsistent in the authored mesh; linkage intent requires confirmation.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          -0.0003496,
+          0.9996533,
+          -0.026329
+        ],
+        "axisSource": "catalog",
+        "parent": "B-L01",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#b54e6d",
+      "visualAssembly": "B-02"
+    },
+    {
+      "id": "B-L03",
+      "label": "Short upper clevis pin L",
+      "group": "rear",
+      "centerLocal": [
+        -0.4660971,
+        -1.7006971,
+        1.4967413
+      ],
+      "centerM": [
+        -0.6573686,
+        -2.3986094,
+        2.1109565
+      ],
+      "axis": [
+        0.9739346,
+        0.000646,
+        -0.2268281
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "Back_Gear",
+          "component": 8
+        }
+      ],
+      "proposedParent": "B-L02",
+      "notes": "Canted transverse pin in the short upper clevis. Ring planes are not perfectly parallel/coaxial; axis is the mean fitted ring normal.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9739346,
+          0.000646,
+          -0.2268281
+        ],
+        "axisSource": "catalog",
+        "parent": "B-L02",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#5268ad",
+      "visualAssembly": "B-03"
+    },
+    {
+      "id": "B-L04",
+      "label": "Main rear leg upper pin L",
+      "group": "rear",
+      "centerLocal": [
+        -0.5244522,
+        -1.7025746,
+        1.2644956
+      ],
+      "centerM": [
+        -0.7396707,
+        -2.4012572,
+        1.7834046
+      ],
+      "axis": [
+        0.9679103,
+        0.0058376,
+        -0.251228
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "Back_Gear",
+          "component": 6
+        },
+        {
+          "object": "Back_Gear",
+          "component": 4
+        }
+      ],
+      "proposedParent": "B-L03",
+      "notes": "Large canted transverse joint approximately 15 degrees from X. Cap normals vary slightly across this mesh.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9679103,
+          0.0058376,
+          -0.251228
+        ],
+        "axisSource": "catalog",
+        "parent": "B-L03",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#a1ad39",
+      "visualAssembly": "B-04"
+    },
+    {
+      "id": "B-L05",
+      "label": "Rear lower knuckle L",
+      "group": "rear",
+      "centerLocal": [
+        -0.9085367,
+        -2.096576,
+        -0.1850453
+      ],
+      "centerM": [
+        -1.2813713,
+        -2.9569444,
+        -0.260982
+      ],
+      "axis": null,
+      "status": "inferred_attachment",
+      "components": [
+        {
+          "object": "Back_Gear",
+          "component": 2
+        },
+        {
+          "object": "Back_Gear",
+          "component": 4
+        }
+      ],
+      "proposedParent": "B-L04",
+      "notes": "Faceted link at the leg/shoe junction. Its bounding center is a locator only; no unique axle center or hinge axis is defined by circular geometry.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9679103,
+          0.0058376,
+          -0.251228
+        ],
+        "axisSource": "provisional",
+        "parent": "B-L04",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#9a6c4d",
+      "visualAssembly": "B-05"
+    },
+    {
+      "id": "B-L06",
+      "label": "Rear skid/knuckle interface L",
+      "group": "rear",
+      "centerLocal": [
+        -0.9280779,
+        -2.2434538,
+        -0.2555378
+      ],
+      "centerM": [
+        -1.3089316,
+        -3.1640962,
+        -0.3604024
+      ],
+      "axis": null,
+      "status": "inferred_attachment",
+      "components": [
+        {
+          "object": "Back_Gear",
+          "component": 2
+        },
+        {
+          "object": "Back_Gear",
+          "component": 0
+        }
+      ],
+      "proposedParent": "B-L05",
+      "notes": "Lower contact-band estimate. Whether this seam is a second movable joint or a fixed shoe attachment cannot be established from the supplied static mesh.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          0.9679103,
+          0.0058376,
+          -0.251228
+        ],
+        "axisSource": "provisional",
+        "parent": "B-L05",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#56a4a2",
+      "visualAssembly": "B-06"
+    },
+    {
+      "id": "H-01",
+      "label": "Landing ramp main hinge",
+      "group": "ramp",
+      "centerLocal": [
+        -2e-07,
+        -1.1343579,
+        -1.2138316
+      ],
+      "centerM": [
+        -2e-07,
+        -1.5998625,
+        -1.7119496
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "status": "authored_hinge",
+      "components": [
+        {
+          "object": "apparel",
+          "component": 0
+        }
+      ],
+      "proposedParent": "airframe",
+      "notes": "Original FBX apparel pivot lies at the forward lower edge of the ramp, within about 13 mm physical of the modeled edge line. Transverse X axis follows that edge; closure angle and final seating require a later pose solve.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "axisSource": "catalog",
+        "parent": "airframe",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "id": "H-02",
+      "label": "Tail ramp kick plate",
+      "group": "ramp",
+      "centerLocal": [
+        0.0,
+        -1.7925648,
+        4.0178111
+      ],
+      "centerM": [
+        0.0,
+        -2.5281766,
+        5.6665935
+      ],
+      "axis": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "status": "user_confirmed_hinge",
+      "components": [
+        {
+          "object": "apparel",
+          "component": 41
+        }
+      ],
+      "proposedParent": "H-01",
+      "notes": "User-identified transverse piano hinge at the inboard angular transition across the full plate width. Positive rotation folds the complete plate upward. The fixed box frame below the plate remains with the ramp; no hidden hinge barrel is synthesized.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "axisSource": "catalog",
+        "parent": "H-01",
+        "unit": "deg",
+        "min": 0,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#a64ec4",
+      "visualAssembly": "H-02"
+    },
+    {
+      "id": "A-R01",
+      "label": "Hooked anchor spike hinge R",
+      "group": "anchors",
+      "centerLocal": [
+        0.4523158,
+        -1.9232553,
+        2.5307944
+      ],
+      "centerM": [
+        0.6379319,
+        -2.7124984,
+        3.5693523
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "apparel",
+          "component": 26
+        },
+        {
+          "object": "apparel",
+          "component": 32
+        }
+      ],
+      "proposedParent": "H-01",
+      "notes": "Round hole in hooked spike lies on the common transverse cross-shaft. Left and right spikes are coaxial, not separate arbitrary axes.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "axisSource": "catalog",
+        "parent": "H-01",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#bd4d37",
+      "visualAssembly": "A-01"
+    },
+    {
+      "id": "A-R02",
+      "label": "Pointed support foot forward cross-pin R",
+      "group": "anchors",
+      "centerLocal": [
+        0.3706886,
+        -2.1906058,
+        1.9728477
+      ],
+      "centerM": [
+        0.5228074,
+        -3.0895611,
+        2.7824419
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "status": "hardware_pin",
+      "components": [
+        {
+          "object": "apparel",
+          "component": 20
+        },
+        {
+          "object": "apparel",
+          "component": 22
+        }
+      ],
+      "proposedParent": "H-01",
+      "notes": "Visible transverse cylindrical pin. The exact moving-part assignment is not authored; cataloged as hardware rather than asserting an extra independent degree of freedom.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "axisSource": "catalog",
+        "parent": "A-R03",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#cb8053",
+      "visualAssembly": "A-02"
+    },
+    {
+      "id": "A-R03",
+      "label": "Anchor spike R",
+      "group": "anchors",
+      "centerLocal": [
+        0.4523158,
+        -1.9232553,
+        2.5307944
+      ],
+      "centerM": [
+        0.6379319,
+        -2.7124984,
+        3.5693523
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "status": "user_confirmed_hinge",
+      "components": [
+        {
+          "object": "apparel",
+          "component": 20
+        },
+        {
+          "object": "apparel",
+          "component": 34
+        },
+        {
+          "object": "apparel",
+          "component": 24
+        },
+        {
+          "object": "apparel",
+          "component": 32
+        }
+      ],
+      "proposedParent": "H-01",
+      "notes": "User-confirmed shared transverse axle with A-R01. The anchor spike rotates in the main-ramp frame about this shaft, independently of the support-leg setting. The visible aft foot pin is not this assembly pivot.",
+      "rotationLimitsDegrees": null,
+      "sharedAxleWith": "A-R01",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "axisSource": "catalog",
+        "parent": "H-01",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#975a2d",
+      "visualAssembly": "A-03"
+    },
+    {
+      "id": "A-R04",
+      "label": "Anchor spike support leg R",
+      "group": "anchors",
+      "centerLocal": [
+        0.4165001,
+        -1.6159194,
+        2.0898955
+      ],
+      "centerM": [
+        0.5874185,
+        -2.2790416,
+        2.9475224
+      ],
+      "axis": null,
+      "status": "inferred_attachment",
+      "components": [
+        {
+          "object": "apparel",
+          "component": 24
+        },
+        {
+          "object": "apparel",
+          "component": 0
+        }
+      ],
+      "proposedParent": "H-01",
+      "notes": "Square end meeting the ramp; estimated attachment location only. No separate circular upper pin was found.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "axisSource": "provisional",
+        "parent": "H-01",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#e0b270",
+      "visualAssembly": "A-04"
+    },
+    {
+      "id": "A-L01",
+      "label": "Hooked anchor spike hinge L",
+      "group": "anchors",
+      "centerLocal": [
+        -0.4523158,
+        -1.9232553,
+        2.5307944
+      ],
+      "centerM": [
+        -0.6379319,
+        -2.7124984,
+        3.5693523
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "status": "measured_pin",
+      "components": [
+        {
+          "object": "apparel",
+          "component": 25
+        },
+        {
+          "object": "apparel",
+          "component": 32
+        }
+      ],
+      "proposedParent": "H-01",
+      "notes": "Round hole in hooked spike lies on the common transverse cross-shaft. Left and right spikes are coaxial, not separate arbitrary axes.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "axisSource": "catalog",
+        "parent": "H-01",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#bd4d37",
+      "visualAssembly": "A-01"
+    },
+    {
+      "id": "A-L02",
+      "label": "Pointed support foot forward cross-pin L",
+      "group": "anchors",
+      "centerLocal": [
+        -0.3706886,
+        -2.1906623,
+        1.9728459
+      ],
+      "centerM": [
+        -0.5228074,
+        -3.0896407,
+        2.7824394
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "status": "hardware_pin",
+      "components": [
+        {
+          "object": "apparel",
+          "component": 19
+        },
+        {
+          "object": "apparel",
+          "component": 21
+        }
+      ],
+      "proposedParent": "H-01",
+      "notes": "Visible transverse cylindrical pin. The exact moving-part assignment is not authored; cataloged as hardware rather than asserting an extra independent degree of freedom.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "axisSource": "catalog",
+        "parent": "A-L03",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#cb8053",
+      "visualAssembly": "A-02"
+    },
+    {
+      "id": "A-L03",
+      "label": "Anchor spike L",
+      "group": "anchors",
+      "centerLocal": [
+        -0.4523158,
+        -1.9232553,
+        2.5307944
+      ],
+      "centerM": [
+        -0.6379319,
+        -2.7124984,
+        3.5693523
+      ],
+      "axis": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "status": "user_confirmed_hinge",
+      "components": [
+        {
+          "object": "apparel",
+          "component": 19
+        },
+        {
+          "object": "apparel",
+          "component": 33
+        },
+        {
+          "object": "apparel",
+          "component": 23
+        },
+        {
+          "object": "apparel",
+          "component": 32
+        }
+      ],
+      "proposedParent": "H-01",
+      "notes": "User-confirmed shared transverse axle with A-L01. The anchor spike rotates in the main-ramp frame about this shaft, independently of the support-leg setting. The visible aft foot pin is not this assembly pivot.",
+      "rotationLimitsDegrees": null,
+      "sharedAxleWith": "A-L01",
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "axisSource": "catalog",
+        "parent": "H-01",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#975a2d",
+      "visualAssembly": "A-03"
+    },
+    {
+      "id": "A-L04",
+      "label": "Anchor spike support leg L",
+      "group": "anchors",
+      "centerLocal": [
+        -0.4255341,
+        -1.6159194,
+        2.0898954
+      ],
+      "centerM": [
+        -0.6001599,
+        -2.2790416,
+        2.9475224
+      ],
+      "axis": null,
+      "status": "inferred_attachment",
+      "components": [
+        {
+          "object": "apparel",
+          "component": 23
+        },
+        {
+          "object": "apparel",
+          "component": 0
+        }
+      ],
+      "proposedParent": "H-01",
+      "notes": "Square end meeting the ramp; estimated attachment location only. No separate circular upper pin was found.",
+      "rotationLimitsDegrees": null,
+      "manualControl": {
+        "kind": "revolute",
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "axisSource": "provisional",
+        "parent": "H-01",
+        "unit": "deg",
+        "min": -180,
+        "max": 180,
+        "step": 0.05,
+        "coupling": null
+      },
+      "displayColor": "#e0b270",
+      "visualAssembly": "A-04"
+    }
+  ],
+  "components": [
+    {
+      "object": "Fuz",
+      "component": 125,
+      "role": "right fixed chassis rail",
+      "firstVertex": 10302,
+      "vertexCount": 20,
+      "boundsLocal": [
+        [
+          0.1598157,
+          -1.2786715,
+          -3.6307877
+        ],
+        [
+          0.1991577,
+          -1.1349423,
+          -1.3720938
+        ]
+      ],
+      "boundsM": [
+        [
+          0.225399,
+          -1.8033978,
+          -5.120748
+        ],
+        [
+          0.2808857,
+          -1.6006867,
+          -1.9351576
+        ]
+      ],
+      "motionOwner": "airframe",
+      "displayColor": "#89939a",
+      "visualAssembly": "fixed-guide"
+    },
+    {
+      "object": "Fuz",
+      "component": 126,
+      "role": "left fixed chassis rail",
+      "firstVertex": 10306,
+      "vertexCount": 20,
+      "boundsLocal": [
+        [
+          -0.185694,
+          -1.2786715,
+          -3.6307877
+        ],
+        [
+          -0.143671,
+          -1.1349423,
+          -1.3720938
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.2618969,
+          -1.8033978,
+          -5.120748
+        ],
+        [
+          -0.202629,
+          -1.6006867,
+          -1.9351576
+        ]
+      ],
+      "motionOwner": "airframe",
+      "displayColor": "#89939a",
+      "visualAssembly": "fixed-guide"
+    },
+    {
+      "object": "Fuz",
+      "component": 127,
+      "role": "fixed central spine/rib",
+      "firstVertex": 10342,
+      "vertexCount": 84,
+      "boundsLocal": [
+        [
+          -0.1403487,
+          -1.2786715,
+          -3.6307877
+        ],
+        [
+          0.1580089,
+          -1.1386725,
+          -1.3568815
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.1979434,
+          -1.8033978,
+          -5.120748
+        ],
+        [
+          0.2228507,
+          -1.6059476,
+          -1.9137027
+        ]
+      ],
+      "motionOwner": "airframe",
+      "displayColor": "#89939a",
+      "visualAssembly": "fixed-guide"
+    },
+    {
+      "object": "Fuz",
+      "component": 128,
+      "role": "right fixed lower guide",
+      "firstVertex": 10426,
+      "vertexCount": 26,
+      "boundsLocal": [
+        [
+          0.1107986,
+          -1.4627335,
+          -3.0292931
+        ],
+        [
+          0.1764268,
+          -1.232452,
+          -1.545956
+        ]
+      ],
+      "boundsM": [
+        [
+          0.1562668,
+          -2.062993,
+          -4.272419
+        ],
+        [
+          0.2488268,
+          -1.7382113,
+          -2.1803674
+        ]
+      ],
+      "motionOwner": "airframe",
+      "displayColor": "#89939a",
+      "visualAssembly": "fixed-guide"
+    },
+    {
+      "object": "Fuz",
+      "component": 129,
+      "role": "left fixed lower guide",
+      "firstVertex": 10452,
+      "vertexCount": 26,
+      "boundsLocal": [
+        [
+          -0.1661687,
+          -1.4627335,
+          -3.0292931
+        ],
+        [
+          -0.1005988,
+          -1.232452,
+          -1.545956
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.2343591,
+          -2.062993,
+          -4.272419
+        ],
+        [
+          -0.1418814,
+          -1.7382113,
+          -2.1803674
+        ]
+      ],
+      "motionOwner": "airframe",
+      "displayColor": "#89939a",
+      "visualAssembly": "fixed-guide"
+    },
+    {
+      "object": "Fuz",
+      "component": 130,
+      "role": "fixed lower center rib",
+      "firstVertex": 10478,
+      "vertexCount": 44,
+      "boundsLocal": [
+        [
+          -0.0957029,
+          -1.4627335,
+          -3.0292931
+        ],
+        [
+          0.1045621,
+          -1.1308624,
+          -1.2272571
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.1349763,
+          -2.062993,
+          -4.272419
+        ],
+        [
+          0.1474711,
+          -1.5949325,
+          -1.7308845
+        ]
+      ],
+      "motionOwner": "airframe",
+      "displayColor": "#89939a",
+      "visualAssembly": "fixed-guide"
+    },
+    {
+      "object": "Fuz",
+      "component": 133,
+      "role": "right inner-swivel tongue and outer fork",
+      "firstVertex": 10876,
+      "vertexCount": 156,
+      "boundsLocal": [
+        [
+          0.2134373,
+          -1.3904026,
+          -1.7925572
+        ],
+        [
+          0.5832516,
+          -1.2952826,
+          -1.59474
+        ]
+      ],
+      "boundsM": [
+        [
+          0.3010252,
+          -1.9609798,
+          -2.5281659
+        ],
+        [
+          0.8225996,
+          -1.8268256,
+          -2.2491708
+        ]
+      ],
+      "motionOwner": "F-R02",
+      "displayColor": "#d25c91",
+      "visualAssembly": "F-02"
+    },
+    {
+      "object": "Fuz",
+      "component": 134,
+      "role": "right sliding bracket upper cheek",
+      "firstVertex": 11002,
+      "vertexCount": 48,
+      "boundsLocal": [
+        [
+          0.190415,
+          -1.3247162,
+          -1.7910418
+        ],
+        [
+          0.3750599,
+          -1.2949911,
+          -1.595964
+        ]
+      ],
+      "boundsM": [
+        [
+          0.2685553,
+          -1.8683378,
+          -2.5260286
+        ],
+        [
+          0.5289726,
+          -1.8264144,
+          -2.2508971
+        ]
+      ],
+      "motionOwner": "F-R01",
+      "displayColor": "#7b61a8",
+      "visualAssembly": "F-01"
+    },
+    {
+      "object": "Fuz",
+      "component": 135,
+      "role": "right sliding bracket lower cheek",
+      "firstVertex": 11006,
+      "vertexCount": 48,
+      "boundsLocal": [
+        [
+          0.190415,
+          -1.3902861,
+          -1.7870784
+        ],
+        [
+          0.3750599,
+          -1.3606193,
+          -1.592059
+        ]
+      ],
+      "boundsM": [
+        [
+          0.2685553,
+          -1.9608155,
+          -2.5204388
+        ],
+        [
+          0.5289726,
+          -1.9189744,
+          -2.2453896
+        ]
+      ],
+      "motionOwner": "F-R01",
+      "displayColor": "#7b61a8",
+      "visualAssembly": "F-01"
+    },
+    {
+      "object": "Fuz",
+      "component": 136,
+      "role": "right sliding bracket back plate",
+      "firstVertex": 11128,
+      "vertexCount": 45,
+      "boundsLocal": [
+        [
+          0.1737457,
+          -1.4214099,
+          -1.7993764
+        ],
+        [
+          0.1929795,
+          -1.2590297,
+          -1.5805187
+        ]
+      ],
+      "boundsM": [
+        [
+          0.2450454,
+          -2.0047115,
+          -2.5377835
+        ],
+        [
+          0.2721722,
+          -1.7756956,
+          -2.2291135
+        ]
+      ],
+      "motionOwner": "F-R01",
+      "displayColor": "#7b61a8",
+      "visualAssembly": "F-01"
+    },
+    {
+      "object": "Fuz",
+      "component": 137,
+      "role": "left inner-swivel tongue and outer fork",
+      "firstVertex": 11173,
+      "vertexCount": 156,
+      "boundsLocal": [
+        [
+          -0.5666406,
+          -1.3904026,
+          -1.7925572
+        ],
+        [
+          -0.1968263,
+          -1.2952826,
+          -1.59474
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.799172,
+          -1.9609798,
+          -2.5281659
+        ],
+        [
+          -0.2775976,
+          -1.8268256,
+          -2.2491708
+        ]
+      ],
+      "motionOwner": "F-L02",
+      "displayColor": "#d25c91",
+      "visualAssembly": "F-02"
+    },
+    {
+      "object": "Fuz",
+      "component": 138,
+      "role": "left sliding bracket upper cheek",
+      "firstVertex": 11299,
+      "vertexCount": 48,
+      "boundsLocal": [
+        [
+          -0.3584488,
+          -1.3247162,
+          -1.7910418
+        ],
+        [
+          -0.1738623,
+          -1.2949911,
+          -1.595964
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.5055448,
+          -1.8683378,
+          -2.5260286
+        ],
+        [
+          -0.2452099,
+          -1.8264144,
+          -2.2508971
+        ]
+      ],
+      "motionOwner": "F-L01",
+      "displayColor": "#7b61a8",
+      "visualAssembly": "F-01"
+    },
+    {
+      "object": "Fuz",
+      "component": 139,
+      "role": "left sliding bracket lower cheek",
+      "firstVertex": 11303,
+      "vertexCount": 48,
+      "boundsLocal": [
+        [
+          -0.3584488,
+          -1.3902861,
+          -1.7870784
+        ],
+        [
+          -0.1738623,
+          -1.3606193,
+          -1.592059
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.5055448,
+          -1.9608155,
+          -2.5204388
+        ],
+        [
+          -0.2452099,
+          -1.9189744,
+          -2.2453896
+        ]
+      ],
+      "motionOwner": "F-L01",
+      "displayColor": "#7b61a8",
+      "visualAssembly": "F-01"
+    },
+    {
+      "object": "Fuz",
+      "component": 140,
+      "role": "left sliding bracket back plate",
+      "firstVertex": 11425,
+      "vertexCount": 45,
+      "boundsLocal": [
+        [
+          -0.1763685,
+          -1.4214099,
+          -1.7993764
+        ],
+        [
+          -0.1571346,
+          -1.2590297,
+          -1.5805187
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.2487445,
+          -2.0047115,
+          -2.5377835
+        ],
+        [
+          -0.2216177,
+          -1.7756956,
+          -2.2291135
+        ]
+      ],
+      "motionOwner": "F-L01",
+      "displayColor": "#7b61a8",
+      "visualAssembly": "F-01"
+    },
+    {
+      "object": "nose_gear_R",
+      "component": 0,
+      "role": "skid shoe and raised attachment seats",
+      "firstVertex": 984,
+      "vertexCount": 296,
+      "boundsLocal": [
+        [
+          0.6527266,
+          -2.3566991,
+          -4.2896342
+        ],
+        [
+          1.5296148,
+          -1.9211983,
+          -2.528747
+        ]
+      ],
+      "boundsM": [
+        [
+          0.9205849,
+          -3.3238138,
+          -6.0499642
+        ],
+        [
+          2.1573203,
+          -2.7095972,
+          -3.5664647
+        ]
+      ],
+      "motionOwner": "F-R05",
+      "displayColor": "#d4aa38",
+      "visualAssembly": "F-05"
+    },
+    {
+      "object": "nose_gear_R",
+      "component": 1,
+      "role": "forward lower leg/ankle link",
+      "firstVertex": 822,
+      "vertexCount": 162,
+      "boundsLocal": [
+        [
+          1.0811749,
+          -2.1374916,
+          -3.995473
+        ],
+        [
+          1.3948031,
+          -1.7532228,
+          -3.5395727
+        ]
+      ],
+      "boundsM": [
+        [
+          1.5248548,
+          -3.0146505,
+          -5.6350886
+        ],
+        [
+          1.9671861,
+          -2.4726899,
+          -4.9921012
+        ]
+      ],
+      "motionOwner": "F-R04",
+      "displayColor": "#70a34c",
+      "visualAssembly": "F-04"
+    },
+    {
+      "object": "nose_gear_R",
+      "component": 2,
+      "role": "main upper leg and chassis carriage",
+      "firstVertex": 0,
+      "vertexCount": 520,
+      "boundsLocal": [
+        [
+          0.301913,
+          -1.9934127,
+          -3.8609527
+        ],
+        [
+          1.3710231,
+          -1.2649164,
+          -1.4763645
+        ]
+      ],
+      "boundsM": [
+        [
+          0.4258085,
+          -2.8114461,
+          -5.4453654
+        ],
+        [
+          1.9336476,
+          -1.783998,
+          -2.0822177
+        ]
+      ],
+      "motionOwner": "F-R03",
+      "displayColor": "#3a93c5",
+      "visualAssembly": "F-03"
+    },
+    {
+      "object": "nose_gear_R",
+      "component": 3,
+      "role": "large transverse forward-leg pin",
+      "firstVertex": 520,
+      "vertexCount": 302,
+      "boundsLocal": [
+        [
+          1.0409587,
+          -1.9639791,
+          -3.808963
+        ],
+        [
+          1.3696243,
+          -1.7900585,
+          -3.5465085
+        ]
+      ],
+      "boundsM": [
+        [
+          1.4681352,
+          -2.7699339,
+          -5.3720408
+        ],
+        [
+          1.9316747,
+          -2.5246418,
+          -5.0018833
+        ]
+      ],
+      "motionOwner": "F-R04",
+      "displayColor": "#70a34c",
+      "visualAssembly": "F-04"
+    },
+    {
+      "object": "nose_gear_R",
+      "component": 4,
+      "role": "actuator lower outer fastener",
+      "firstVertex": 1744,
+      "vertexCount": 44,
+      "boundsLocal": [
+        [
+          1.0208506,
+          -2.2399555,
+          -3.3707812
+        ],
+        [
+          1.0708003,
+          -2.1875579,
+          -3.2886002
+        ]
+      ],
+      "boundsM": [
+        [
+          1.4397754,
+          -3.1591623,
+          -4.754043
+        ],
+        [
+          1.5102228,
+          -3.0852624,
+          -4.6381376
+        ]
+      ],
+      "motionOwner": "F-R06",
+      "displayColor": "#28a59a",
+      "visualAssembly": "F-06"
+    },
+    {
+      "object": "nose_gear_R",
+      "component": 5,
+      "role": "actuator lower inner fastener",
+      "firstVertex": 1788,
+      "vertexCount": 44,
+      "boundsLocal": [
+        [
+          1.0745305,
+          -2.2399555,
+          -3.3512559
+        ],
+        [
+          1.1244802,
+          -2.1875579,
+          -3.2690167
+        ]
+      ],
+      "boundsM": [
+        [
+          1.5154838,
+          -3.1591623,
+          -4.7265052
+        ],
+        [
+          1.5859313,
+          -3.0852624,
+          -4.6105176
+        ]
+      ],
+      "motionOwner": "F-R06",
+      "displayColor": "#28a59a",
+      "visualAssembly": "F-06"
+    },
+    {
+      "object": "nose_gear_R",
+      "component": 6,
+      "role": "slender diagonal actuator/link",
+      "firstVertex": 1504,
+      "vertexCount": 152,
+      "boundsLocal": [
+        [
+          0.9439736,
+          -2.2197891,
+          -3.3376757
+        ],
+        [
+          1.1304835,
+          -1.8749788,
+          -3.1018571
+        ]
+      ],
+      "boundsM": [
+        [
+          1.3313505,
+          -3.1307202,
+          -4.7073521
+        ],
+        [
+          1.5943981,
+          -2.6444107,
+          -4.374761
+        ]
+      ],
+      "motionOwner": "F-R06",
+      "displayColor": "#28a59a",
+      "visualAssembly": "F-06"
+    },
+    {
+      "object": "nose_gear_R",
+      "component": 7,
+      "role": "actuator upper outer fastener",
+      "firstVertex": 1616,
+      "vertexCount": 44,
+      "boundsLocal": [
+        [
+          0.9563298,
+          -1.9139128,
+          -3.1712738
+        ],
+        [
+          0.998178,
+          -1.8611654,
+          -3.1113575
+        ]
+      ],
+      "boundsM": [
+        [
+          1.3487773,
+          -2.699322,
+          -4.4726641
+        ],
+        [
+          1.4077986,
+          -2.6249287,
+          -4.3881601
+        ]
+      ],
+      "motionOwner": "F-R07",
+      "displayColor": "#dc6b54",
+      "visualAssembly": "F-07"
+    },
+    {
+      "object": "nose_gear_R",
+      "component": 8,
+      "role": "actuator upper inner fastener",
+      "firstVertex": 1660,
+      "vertexCount": 44,
+      "boundsLocal": [
+        [
+          1.0100097,
+          -1.9139128,
+          -3.1517485
+        ],
+        [
+          1.0518579,
+          -1.8611654,
+          -3.0918322
+        ]
+      ],
+      "boundsM": [
+        [
+          1.4244857,
+          -2.699322,
+          -4.4451263
+        ],
+        [
+          1.4835071,
+          -2.6249287,
+          -4.3606222
+        ]
+      ],
+      "motionOwner": "F-R07",
+      "displayColor": "#dc6b54",
+      "visualAssembly": "F-07"
+    },
+    {
+      "object": "nose_gear_R",
+      "component": 9,
+      "role": "forked aft skid brace",
+      "firstVertex": 1227,
+      "vertexCount": 224,
+      "boundsLocal": [
+        [
+          0.6330848,
+          -2.2187983,
+          -2.9866872
+        ],
+        [
+          1.0242894,
+          -1.682757,
+          -2.3122788
+        ]
+      ],
+      "boundsM": [
+        [
+          0.8928828,
+          -3.1293228,
+          -4.212329
+        ],
+        [
+          1.4446253,
+          -2.3733072,
+          -3.2611648
+        ]
+      ],
+      "motionOwner": "F-R08",
+      "displayColor": "#8f78bd",
+      "visualAssembly": "F-08"
+    },
+    {
+      "object": "nose_gear_R",
+      "component": 10,
+      "role": "chassis swivel sleeve",
+      "firstVertex": 1832,
+      "vertexCount": 56,
+      "boundsLocal": [
+        [
+          0.3791981,
+          -1.4368553,
+          -1.7867287
+        ],
+        [
+          0.5515449,
+          -1.3051326,
+          -1.6025501
+        ]
+      ],
+      "boundsM": [
+        [
+          0.534809,
+          -2.0264952,
+          -2.5199456
+        ],
+        [
+          0.7778815,
+          -1.8407177,
+          -2.2601859
+        ]
+      ],
+      "motionOwner": "F-R03",
+      "displayColor": "#3a93c5",
+      "visualAssembly": "F-03"
+    },
+    {
+      "object": "nose_gear_L",
+      "component": 0,
+      "role": "skid shoe and raised attachment seats",
+      "firstVertex": 984,
+      "vertexCount": 296,
+      "boundsLocal": [
+        [
+          -1.5296148,
+          -2.3566991,
+          -4.2896342
+        ],
+        [
+          -0.6527266,
+          -1.9211983,
+          -2.528747
+        ]
+      ],
+      "boundsM": [
+        [
+          -2.1573203,
+          -3.3238138,
+          -6.0499642
+        ],
+        [
+          -0.9205849,
+          -2.7095972,
+          -3.5664647
+        ]
+      ],
+      "motionOwner": "F-L05",
+      "displayColor": "#d4aa38",
+      "visualAssembly": "F-05"
+    },
+    {
+      "object": "nose_gear_L",
+      "component": 1,
+      "role": "forward lower leg/ankle link",
+      "firstVertex": 822,
+      "vertexCount": 162,
+      "boundsLocal": [
+        [
+          -1.3948031,
+          -2.1374916,
+          -3.995473
+        ],
+        [
+          -1.0811749,
+          -1.7532228,
+          -3.5395727
+        ]
+      ],
+      "boundsM": [
+        [
+          -1.9671861,
+          -3.0146505,
+          -5.6350886
+        ],
+        [
+          -1.5248548,
+          -2.4726899,
+          -4.9921012
+        ]
+      ],
+      "motionOwner": "F-L04",
+      "displayColor": "#70a34c",
+      "visualAssembly": "F-04"
+    },
+    {
+      "object": "nose_gear_L",
+      "component": 2,
+      "role": "main upper leg and chassis carriage",
+      "firstVertex": 0,
+      "vertexCount": 520,
+      "boundsLocal": [
+        [
+          -1.3710231,
+          -1.9934127,
+          -3.8609527
+        ],
+        [
+          -0.301913,
+          -1.2649164,
+          -1.4763645
+        ]
+      ],
+      "boundsM": [
+        [
+          -1.9336476,
+          -2.8114461,
+          -5.4453654
+        ],
+        [
+          -0.4258085,
+          -1.783998,
+          -2.0822177
+        ]
+      ],
+      "motionOwner": "F-L03",
+      "displayColor": "#3a93c5",
+      "visualAssembly": "F-03"
+    },
+    {
+      "object": "nose_gear_L",
+      "component": 3,
+      "role": "large transverse forward-leg pin",
+      "firstVertex": 520,
+      "vertexCount": 302,
+      "boundsLocal": [
+        [
+          -1.3696243,
+          -1.9639791,
+          -3.808963
+        ],
+        [
+          -1.0409587,
+          -1.7900585,
+          -3.5465085
+        ]
+      ],
+      "boundsM": [
+        [
+          -1.9316747,
+          -2.7699339,
+          -5.3720408
+        ],
+        [
+          -1.4681352,
+          -2.5246418,
+          -5.0018833
+        ]
+      ],
+      "motionOwner": "F-L04",
+      "displayColor": "#70a34c",
+      "visualAssembly": "F-04"
+    },
+    {
+      "object": "nose_gear_L",
+      "component": 4,
+      "role": "actuator lower outer fastener",
+      "firstVertex": 1744,
+      "vertexCount": 44,
+      "boundsLocal": [
+        [
+          -1.0708003,
+          -2.2399555,
+          -3.3707812
+        ],
+        [
+          -1.0208506,
+          -2.1875579,
+          -3.2886002
+        ]
+      ],
+      "boundsM": [
+        [
+          -1.5102228,
+          -3.1591623,
+          -4.754043
+        ],
+        [
+          -1.4397754,
+          -3.0852624,
+          -4.6381376
+        ]
+      ],
+      "motionOwner": "F-L06",
+      "displayColor": "#28a59a",
+      "visualAssembly": "F-06"
+    },
+    {
+      "object": "nose_gear_L",
+      "component": 5,
+      "role": "actuator lower inner fastener",
+      "firstVertex": 1788,
+      "vertexCount": 44,
+      "boundsLocal": [
+        [
+          -1.1244802,
+          -2.2399555,
+          -3.3512559
+        ],
+        [
+          -1.0745305,
+          -2.1875579,
+          -3.2690167
+        ]
+      ],
+      "boundsM": [
+        [
+          -1.5859313,
+          -3.1591623,
+          -4.7265052
+        ],
+        [
+          -1.5154838,
+          -3.0852624,
+          -4.6105176
+        ]
+      ],
+      "motionOwner": "F-L06",
+      "displayColor": "#28a59a",
+      "visualAssembly": "F-06"
+    },
+    {
+      "object": "nose_gear_L",
+      "component": 6,
+      "role": "slender diagonal actuator/link",
+      "firstVertex": 1504,
+      "vertexCount": 152,
+      "boundsLocal": [
+        [
+          -1.1304835,
+          -2.2197891,
+          -3.3376757
+        ],
+        [
+          -0.9439736,
+          -1.8749788,
+          -3.1018571
+        ]
+      ],
+      "boundsM": [
+        [
+          -1.5943981,
+          -3.1307202,
+          -4.7073521
+        ],
+        [
+          -1.3313505,
+          -2.6444107,
+          -4.374761
+        ]
+      ],
+      "motionOwner": "F-L06",
+      "displayColor": "#28a59a",
+      "visualAssembly": "F-06"
+    },
+    {
+      "object": "nose_gear_L",
+      "component": 7,
+      "role": "actuator upper outer fastener",
+      "firstVertex": 1616,
+      "vertexCount": 44,
+      "boundsLocal": [
+        [
+          -0.998178,
+          -1.9139128,
+          -3.1712738
+        ],
+        [
+          -0.9563298,
+          -1.8611654,
+          -3.1113575
+        ]
+      ],
+      "boundsM": [
+        [
+          -1.4077986,
+          -2.699322,
+          -4.4726641
+        ],
+        [
+          -1.3487773,
+          -2.6249287,
+          -4.3881601
+        ]
+      ],
+      "motionOwner": "F-L07",
+      "displayColor": "#dc6b54",
+      "visualAssembly": "F-07"
+    },
+    {
+      "object": "nose_gear_L",
+      "component": 8,
+      "role": "actuator upper inner fastener",
+      "firstVertex": 1660,
+      "vertexCount": 44,
+      "boundsLocal": [
+        [
+          -1.0518579,
+          -1.9139128,
+          -3.1517485
+        ],
+        [
+          -1.0100097,
+          -1.8611654,
+          -3.0918322
+        ]
+      ],
+      "boundsM": [
+        [
+          -1.4835071,
+          -2.699322,
+          -4.4451263
+        ],
+        [
+          -1.4244857,
+          -2.6249287,
+          -4.3606222
+        ]
+      ],
+      "motionOwner": "F-L07",
+      "displayColor": "#dc6b54",
+      "visualAssembly": "F-07"
+    },
+    {
+      "object": "nose_gear_L",
+      "component": 9,
+      "role": "forked aft skid brace",
+      "firstVertex": 1227,
+      "vertexCount": 224,
+      "boundsLocal": [
+        [
+          -1.0242894,
+          -2.2187983,
+          -2.9866872
+        ],
+        [
+          -0.6330848,
+          -1.682757,
+          -2.3122788
+        ]
+      ],
+      "boundsM": [
+        [
+          -1.4446253,
+          -3.1293228,
+          -4.212329
+        ],
+        [
+          -0.8928828,
+          -2.3733072,
+          -3.2611648
+        ]
+      ],
+      "motionOwner": "F-L08",
+      "displayColor": "#8f78bd",
+      "visualAssembly": "F-08"
+    },
+    {
+      "object": "nose_gear_L",
+      "component": 10,
+      "role": "chassis swivel sleeve",
+      "firstVertex": 1832,
+      "vertexCount": 56,
+      "boundsLocal": [
+        [
+          -0.5515449,
+          -1.4368553,
+          -1.7867287
+        ],
+        [
+          -0.3791981,
+          -1.3051326,
+          -1.6025501
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.7778815,
+          -2.0264952,
+          -2.5199456
+        ],
+        [
+          -0.534809,
+          -1.8407177,
+          -2.2601859
+        ]
+      ],
+      "motionOwner": "F-L03",
+      "displayColor": "#3a93c5",
+      "visualAssembly": "F-03"
+    },
+    {
+      "object": "apparel",
+      "component": 0,
+      "role": "ramp deck and perimeter",
+      "sourceComponent": 0,
+      "sourceFirstVertex": 0,
+      "triangleIndices": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        62,
+        63,
+        64,
+        65,
+        66,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110,
+        111,
+        112,
+        113,
+        114,
+        115,
+        116,
+        117,
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        124,
+        125,
+        126,
+        127,
+        128,
+        129,
+        130,
+        131,
+        132,
+        133,
+        134,
+        135,
+        136,
+        137,
+        138,
+        139,
+        140,
+        141,
+        142,
+        143,
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
+        150,
+        151,
+        152,
+        153,
+        154,
+        155,
+        156,
+        157,
+        158,
+        159,
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        174,
+        175,
+        176,
+        177,
+        178,
+        179,
+        180,
+        181,
+        182,
+        183,
+        184,
+        185,
+        186,
+        187,
+        188,
+        189,
+        190,
+        191,
+        192,
+        193,
+        194,
+        195,
+        196,
+        197,
+        198,
+        199,
+        200,
+        201,
+        202,
+        203,
+        204,
+        205,
+        206,
+        207,
+        208,
+        209,
+        210,
+        211,
+        212,
+        213,
+        214,
+        215,
+        216,
+        217,
+        218,
+        219,
+        220,
+        221,
+        222,
+        223,
+        322,
+        323,
+        324,
+        325,
+        326,
+        327,
+        328,
+        329,
+        330,
+        331,
+        332,
+        333,
+        334,
+        335,
+        336,
+        337,
+        338,
+        339,
+        340,
+        341,
+        342,
+        343,
+        344,
+        345,
+        474,
+        475,
+        476,
+        477,
+        478,
+        479,
+        480,
+        481,
+        482,
+        483,
+        484,
+        485,
+        486,
+        487,
+        488,
+        489,
+        490,
+        491,
+        492,
+        493,
+        494,
+        495,
+        496,
+        497,
+        498,
+        499,
+        500,
+        501,
+        502,
+        503,
+        504,
+        505,
+        506,
+        507,
+        508,
+        509,
+        510,
+        511,
+        512,
+        513,
+        514,
+        515,
+        516,
+        517,
+        518,
+        519,
+        520,
+        521,
+        1288,
+        1289,
+        1290,
+        1291,
+        1292,
+        1293,
+        1294,
+        1295,
+        1296,
+        1297,
+        1298,
+        1299,
+        1300,
+        1301,
+        1302,
+        1303
+      ],
+      "firstVertex": 2,
+      "vertexCount": 320,
+      "boundsLocal": [
+        [
+          -0.598697,
+          -2.0544364,
+          -1.2231189
+        ],
+        [
+          0.598697,
+          -0.7810396,
+          4.1438219
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.8443833,
+          -2.897512,
+          -1.7250482
+        ],
+        [
+          0.8443833,
+          -1.1015535,
+          5.8443152
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 1,
+      "role": "long under-deck rail",
+      "firstVertex": 1694,
+      "vertexCount": 122,
+      "boundsLocal": [
+        [
+          0.0961109,
+          -1.9167104,
+          -1.2196219
+        ],
+        [
+          0.2969588,
+          -1.1349423,
+          1.7871519
+        ]
+      ],
+      "boundsM": [
+        [
+          0.1355518,
+          -2.7032676,
+          -1.7201161
+        ],
+        [
+          0.4188213,
+          -1.6006867,
+          2.5205424
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 2,
+      "role": "long under-deck rail",
+      "firstVertex": 1816,
+      "vertexCount": 122,
+      "boundsLocal": [
+        [
+          -0.2969588,
+          -1.9167104,
+          -1.2196219
+        ],
+        [
+          -0.0961109,
+          -1.1349423,
+          1.7871519
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.4188213,
+          -2.7032676,
+          -1.7201161
+        ],
+        [
+          -0.1355518,
+          -1.6006867,
+          2.5205424
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 3,
+      "role": "long side linkage",
+      "firstVertex": 3652,
+      "vertexCount": 114,
+      "boundsLocal": [
+        [
+          0.3967417,
+          -1.3579383,
+          -1.1123786
+        ],
+        [
+          0.45625,
+          -1.0011797,
+          0.2381284
+        ]
+      ],
+      "boundsM": [
+        [
+          0.5595519,
+          -1.9151932,
+          -1.5688635
+        ],
+        [
+          0.6434805,
+          -1.4120321,
+          0.3358488
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 4,
+      "role": "long side linkage",
+      "firstVertex": 3766,
+      "vertexCount": 114,
+      "boundsLocal": [
+        [
+          -0.45625,
+          -1.3579383,
+          -1.1123786
+        ],
+        [
+          -0.3967417,
+          -1.0011797,
+          0.2381284
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.6434805,
+          -1.9151932,
+          -1.5688635
+        ],
+        [
+          -0.5595519,
+          -1.4120321,
+          0.3358488
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 5,
+      "role": "central ramp reinforcement",
+      "firstVertex": 3280,
+      "vertexCount": 186,
+      "boundsLocal": [
+        [
+          -0.1502571,
+          -1.7053713,
+          -0.6031482
+        ],
+        [
+          -0.028909,
+          -1.201095,
+          0.6922801
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.2119179,
+          -2.4052017,
+          -0.8506611
+        ],
+        [
+          -0.0407723,
+          -1.6939863,
+          0.9763699
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 6,
+      "role": "central ramp reinforcement",
+      "firstVertex": 3466,
+      "vertexCount": 186,
+      "boundsLocal": [
+        [
+          0.0340964,
+          -1.7053713,
+          -0.6031482
+        ],
+        [
+          0.1554444,
+          -1.201095,
+          0.6922801
+        ]
+      ],
+      "boundsM": [
+        [
+          0.0480885,
+          -2.4052017,
+          -0.8506611
+        ],
+        [
+          0.2192339,
+          -1.6939863,
+          0.9763699
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 7,
+      "role": "hub control lever",
+      "firstVertex": 3014,
+      "vertexCount": 100,
+      "boundsLocal": [
+        [
+          0.3967417,
+          -1.6023246,
+          0.905426
+        ],
+        [
+          0.45625,
+          -1.3993784,
+          1.401018
+        ]
+      ],
+      "boundsM": [
+        [
+          0.5595519,
+          -2.2598679,
+          1.2769842
+        ],
+        [
+          0.6434805,
+          -1.973639,
+          1.9759514
+        ]
+      ],
+      "motionOwner": "B-R01",
+      "displayColor": "#337c83",
+      "visualAssembly": "B-01"
+    },
+    {
+      "object": "apparel",
+      "component": 8,
+      "role": "hub control lever",
+      "firstVertex": 3126,
+      "vertexCount": 100,
+      "boundsLocal": [
+        [
+          -0.45625,
+          -1.6023246,
+          0.905426
+        ],
+        [
+          -0.3967417,
+          -1.3993784,
+          1.401018
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.6434805,
+          -2.2598679,
+          1.2769842
+        ],
+        [
+          -0.5595519,
+          -1.973639,
+          1.9759514
+        ]
+      ],
+      "motionOwner": "B-L01",
+      "displayColor": "#337c83",
+      "visualAssembly": "B-01"
+    },
+    {
+      "object": "apparel",
+      "component": 9,
+      "role": "small fixed clip",
+      "firstVertex": 3114,
+      "vertexCount": 12,
+      "boundsLocal": [
+        [
+          0.419764,
+          -1.4642489,
+          1.0061997
+        ],
+        [
+          0.4343351,
+          -1.4321342,
+          1.0219365
+        ]
+      ],
+      "boundsM": [
+        [
+          0.5920219,
+          -2.0651303,
+          1.4191122
+        ],
+        [
+          0.6125725,
+          -2.0198367,
+          1.4413069
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 10,
+      "role": "small fixed clip",
+      "firstVertex": 3226,
+      "vertexCount": 12,
+      "boundsLocal": [
+        [
+          -0.4343351,
+          -1.4642489,
+          1.0061997
+        ],
+        [
+          -0.419764,
+          -1.4321342,
+          1.0219365
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.6125725,
+          -2.0651303,
+          1.4191122
+        ],
+        [
+          -0.5920219,
+          -2.0198367,
+          1.4413069
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 11,
+      "role": "rear-gear hub bearing housing",
+      "firstVertex": 1938,
+      "vertexCount": 136,
+      "boundsLocal": [
+        [
+          -0.4240187,
+          -1.6437065,
+          1.4016008
+        ],
+        [
+          -0.3595562,
+          -1.4531749,
+          1.5918993
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.5980225,
+          -2.3182316,
+          1.9767734
+        ],
+        [
+          -0.5071067,
+          -2.0495119,
+          2.2451644
+        ]
+      ],
+      "motionOwner": "B-L01",
+      "displayColor": "#337c83",
+      "visualAssembly": "B-01"
+    },
+    {
+      "object": "apparel",
+      "component": 12,
+      "role": "rear-gear hub bearing housing",
+      "firstVertex": 2476,
+      "vertexCount": 136,
+      "boundsLocal": [
+        [
+          0.3595562,
+          -1.6437065,
+          1.4016008
+        ],
+        [
+          0.4240187,
+          -1.4531749,
+          1.5918993
+        ]
+      ],
+      "boundsM": [
+        [
+          0.5071067,
+          -2.3182316,
+          1.9767734
+        ],
+        [
+          0.5980225,
+          -2.0495119,
+          2.2451644
+        ]
+      ],
+      "motionOwner": "B-R01",
+      "displayColor": "#337c83",
+      "visualAssembly": "B-01"
+    },
+    {
+      "object": "apparel",
+      "component": 13,
+      "role": "rear-gear hub ring",
+      "firstVertex": 2074,
+      "vertexCount": 265,
+      "boundsLocal": [
+        [
+          -0.4370162,
+          -1.6318165,
+          1.413316
+        ],
+        [
+          -0.3924286,
+          -1.4651232,
+          1.5801841
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.6163538,
+          -2.3014623,
+          1.9932961
+        ],
+        [
+          -0.5534689,
+          -2.0663634,
+          2.2286416
+        ]
+      ],
+      "motionOwner": "B-L01",
+      "displayColor": "#337c83",
+      "visualAssembly": "B-01"
+    },
+    {
+      "object": "apparel",
+      "component": 14,
+      "role": "rear-gear hub ring",
+      "firstVertex": 2612,
+      "vertexCount": 265,
+      "boundsLocal": [
+        [
+          0.3924286,
+          -1.6318165,
+          1.413316
+        ],
+        [
+          0.4370162,
+          -1.4651232,
+          1.5801841
+        ]
+      ],
+      "boundsM": [
+        [
+          0.5534689,
+          -2.3014623,
+          1.9932961
+        ],
+        [
+          0.6163538,
+          -2.0663634,
+          2.2286416
+        ]
+      ],
+      "motionOwner": "B-R01",
+      "displayColor": "#337c83",
+      "visualAssembly": "B-01"
+    },
+    {
+      "object": "apparel",
+      "component": 15,
+      "role": "hub transverse pin/cap",
+      "firstVertex": 2339,
+      "vertexCount": 89,
+      "boundsLocal": [
+        [
+          -0.5162829,
+          -1.5967876,
+          1.4486363
+        ],
+        [
+          -0.4240187,
+          -1.5000938,
+          1.5456798
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.7281491,
+          -2.2520587,
+          2.0431108
+        ],
+        [
+          -0.5980225,
+          -2.1156848,
+          2.1799778
+        ]
+      ],
+      "motionOwner": "B-L01",
+      "displayColor": "#337c83",
+      "visualAssembly": "B-01"
+    },
+    {
+      "object": "apparel",
+      "component": 16,
+      "role": "hub transverse pin/cap",
+      "firstVertex": 2877,
+      "vertexCount": 89,
+      "boundsLocal": [
+        [
+          0.4240187,
+          -1.5967876,
+          1.4486363
+        ],
+        [
+          0.5162829,
+          -1.5000938,
+          1.5456798
+        ]
+      ],
+      "boundsM": [
+        [
+          0.5980225,
+          -2.2520587,
+          2.0431108
+        ],
+        [
+          0.7281491,
+          -2.1156848,
+          2.1799778
+        ]
+      ],
+      "motionOwner": "B-R01",
+      "displayColor": "#337c83",
+      "visualAssembly": "B-01"
+    },
+    {
+      "object": "apparel",
+      "component": 17,
+      "role": "vertical rear-gear swivel sleeve",
+      "firstVertex": 2428,
+      "vertexCount": 69,
+      "boundsLocal": [
+        [
+          -0.5102796,
+          -1.6539645,
+          1.4551059
+        ],
+        [
+          -0.4264667,
+          -1.5657803,
+          1.5392102
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.7196822,
+          -2.3326991,
+          2.0522353
+        ],
+        [
+          -0.6014751,
+          -2.2083269,
+          2.1708533
+        ]
+      ],
+      "motionOwner": "B-L02",
+      "displayColor": "#b54e6d",
+      "visualAssembly": "B-02"
+    },
+    {
+      "object": "apparel",
+      "component": 18,
+      "role": "vertical rear-gear swivel sleeve",
+      "firstVertex": 2966,
+      "vertexCount": 69,
+      "boundsLocal": [
+        [
+          0.4264667,
+          -1.6539645,
+          1.4551059
+        ],
+        [
+          0.5102796,
+          -1.5657803,
+          1.5392102
+        ]
+      ],
+      "boundsM": [
+        [
+          0.6014751,
+          -2.3326991,
+          2.0522353
+        ],
+        [
+          0.7196822,
+          -2.2083269,
+          2.1708533
+        ]
+      ],
+      "motionOwner": "B-R02",
+      "displayColor": "#b54e6d",
+      "visualAssembly": "B-02"
+    },
+    {
+      "object": "apparel",
+      "component": 19,
+      "role": "pointed anchor spike",
+      "firstVertex": 4040,
+      "vertexCount": 224,
+      "boundsLocal": [
+        [
+          -0.413003,
+          -2.2267833,
+          1.7557366
+        ],
+        [
+          -0.326917,
+          -1.832373,
+          2.7855048
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.5824864,
+          -3.1405846,
+          2.4762353
+        ],
+        [
+          -0.4610734,
+          -2.5843208,
+          3.9285877
+        ]
+      ],
+      "motionOwner": "A-L02",
+      "displayColor": "#cb8053",
+      "visualAssembly": "A-02"
+    },
+    {
+      "object": "apparel",
+      "component": 20,
+      "role": "pointed anchor spike",
+      "firstVertex": 4552,
+      "vertexCount": 224,
+      "boundsLocal": [
+        [
+          0.326917,
+          -2.2267833,
+          1.7557366
+        ],
+        [
+          0.413003,
+          -1.832373,
+          2.7855048
+        ]
+      ],
+      "boundsM": [
+        [
+          0.4610734,
+          -3.1405846,
+          2.4762353
+        ],
+        [
+          0.5824864,
+          -2.5843208,
+          3.9285877
+        ]
+      ],
+      "motionOwner": "A-R02",
+      "displayColor": "#cb8053",
+      "visualAssembly": "A-02"
+    },
+    {
+      "object": "apparel",
+      "component": 21,
+      "role": "forward cross-pin of support foot",
+      "firstVertex": 4264,
+      "vertexCount": 64,
+      "boundsLocal": [
+        [
+          -0.4140521,
+          -2.2157092,
+          1.947667
+        ],
+        [
+          -0.327325,
+          -2.1654681,
+          1.9980247
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.583966,
+          -3.1249661,
+          2.7469278
+        ],
+        [
+          -0.4616488,
+          -3.0541076,
+          2.8179508
+        ]
+      ],
+      "motionOwner": "A-L02",
+      "displayColor": "#cb8053",
+      "visualAssembly": "A-02"
+    },
+    {
+      "object": "apparel",
+      "component": 22,
+      "role": "forward cross-pin of support foot",
+      "firstVertex": 4776,
+      "vertexCount": 64,
+      "boundsLocal": [
+        [
+          0.327325,
+          -2.2157092,
+          1.947667
+        ],
+        [
+          0.4140521,
+          -2.1654681,
+          1.9980247
+        ]
+      ],
+      "boundsM": [
+        [
+          0.4616488,
+          -3.1249661,
+          2.7469278
+        ],
+        [
+          0.583966,
+          -3.0541076,
+          2.8179508
+        ]
+      ],
+      "motionOwner": "A-R02",
+      "displayColor": "#cb8053",
+      "visualAssembly": "A-02"
+    },
+    {
+      "object": "apparel",
+      "component": 23,
+      "role": "anchor spike support leg",
+      "firstVertex": 652,
+      "vertexCount": 136,
+      "boundsLocal": [
+        [
+          -0.4412126,
+          -1.9875259,
+          2.0746687
+        ],
+        [
+          -0.350697,
+          -1.5562217,
+          2.6082037
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.6222723,
+          -2.8031436,
+          2.926047
+        ],
+        [
+          -0.4946119,
+          -2.1948458,
+          3.6785279
+        ]
+      ],
+      "motionOwner": "A-L04",
+      "displayColor": "#e0b270",
+      "visualAssembly": "A-04"
+    },
+    {
+      "object": "apparel",
+      "component": 24,
+      "role": "anchor spike support leg",
+      "firstVertex": 788,
+      "vertexCount": 136,
+      "boundsLocal": [
+        [
+          0.3480159,
+          -1.9875259,
+          2.0746687
+        ],
+        [
+          0.4321786,
+          -1.5562217,
+          2.6082037
+        ]
+      ],
+      "boundsM": [
+        [
+          0.4908306,
+          -2.8031436,
+          2.926047
+        ],
+        [
+          0.609531,
+          -2.1948458,
+          3.6785279
+        ]
+      ],
+      "motionOwner": "A-R04",
+      "displayColor": "#e0b270",
+      "visualAssembly": "A-04"
+    },
+    {
+      "object": "apparel",
+      "component": 25,
+      "role": "hooked ground anchor spike",
+      "firstVertex": 3880,
+      "vertexCount": 160,
+      "boundsLocal": [
+        [
+          -0.5048592,
+          -2.2271913,
+          2.3891711
+        ],
+        [
+          -0.3997725,
+          -1.819667,
+          3.8024503
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.7120374,
+          -3.1411601,
+          3.3696112
+        ],
+        [
+          -0.5638265,
+          -2.5664007,
+          5.3628555
+        ]
+      ],
+      "motionOwner": "A-L01",
+      "displayColor": "#bd4d37",
+      "visualAssembly": "A-01"
+    },
+    {
+      "object": "apparel",
+      "component": 26,
+      "role": "hooked ground anchor spike",
+      "firstVertex": 4392,
+      "vertexCount": 160,
+      "boundsLocal": [
+        [
+          0.3997725,
+          -2.2271913,
+          2.3891711
+        ],
+        [
+          0.5048592,
+          -1.819667,
+          3.8024503
+        ]
+      ],
+      "boundsM": [
+        [
+          0.5638265,
+          -3.1411601,
+          3.3696112
+        ],
+        [
+          0.7120374,
+          -2.5664007,
+          5.3628555
+        ]
+      ],
+      "motionOwner": "A-R01",
+      "displayColor": "#bd4d37",
+      "visualAssembly": "A-01"
+    },
+    {
+      "object": "apparel",
+      "component": 27,
+      "role": "fixed mounting tab",
+      "firstVertex": 1139,
+      "vertexCount": 12,
+      "boundsLocal": [
+        [
+          -0.3659092,
+          -1.7186602,
+          2.4286296
+        ],
+        [
+          -0.3277913,
+          -1.6423659,
+          2.7627739
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.5160667,
+          -2.4239439,
+          3.4252623
+        ],
+        [
+          -0.4623065,
+          -2.3163408,
+          3.8965288
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 28,
+      "role": "fixed mounting tab",
+      "firstVertex": 1378,
+      "vertexCount": 12,
+      "boundsLocal": [
+        [
+          0.3277913,
+          -1.7186602,
+          2.4286296
+        ],
+        [
+          0.3659092,
+          -1.6423659,
+          2.7627739
+        ]
+      ],
+      "boundsM": [
+        [
+          0.4623065,
+          -2.4239439,
+          3.4252623
+        ],
+        [
+          0.5160667,
+          -2.3163408,
+          3.8965288
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 29,
+      "role": "fixed mounting tab",
+      "firstVertex": 1151,
+      "vertexCount": 12,
+      "boundsLocal": [
+        [
+          -0.3659092,
+          -1.6901008,
+          2.434866
+        ],
+        [
+          -0.3277913,
+          -1.6314668,
+          2.7659212
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.5160667,
+          -2.3836646,
+          3.4340579
+        ],
+        [
+          -0.4623065,
+          -2.3009691,
+          3.9009677
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 30,
+      "role": "fixed mounting tab",
+      "firstVertex": 1390,
+      "vertexCount": 12,
+      "boundsLocal": [
+        [
+          0.3277913,
+          -1.6901008,
+          2.434866
+        ],
+        [
+          0.3659092,
+          -1.6314668,
+          2.7659212
+        ]
+      ],
+      "boundsM": [
+        [
+          0.4623065,
+          -2.3836646,
+          3.4340579
+        ],
+        [
+          0.5160667,
+          -2.3009691,
+          3.9009677
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 31,
+      "role": "anchor cross-shaft support",
+      "firstVertex": 488,
+      "vertexCount": 96,
+      "boundsLocal": [
+        [
+          -0.3280827,
+          -1.996968,
+          2.4522348
+        ],
+        [
+          0.3280827,
+          -1.8393671,
+          2.6190446
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.4627174,
+          -2.8164604,
+          3.4585543
+        ],
+        [
+          0.4627174,
+          -2.5941851,
+          3.6938176
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 32,
+      "role": "anchor common cross-shaft",
+      "firstVertex": 466,
+      "vertexCount": 352,
+      "boundsLocal": [
+        [
+          -0.5221696,
+          -1.9732463,
+          2.4806775
+        ],
+        [
+          0.5221696,
+          -1.8720646,
+          2.5821506
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.7364515,
+          -2.7830041,
+          3.498669
+        ],
+        [
+          0.7364515,
+          -2.6403006,
+          3.6417834
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 33,
+      "role": "aft cross-pin of support foot",
+      "firstVertex": 4328,
+      "vertexCount": 64,
+      "boundsLocal": [
+        [
+          -0.4204634,
+          -2.1006559,
+          2.5324923
+        ],
+        [
+          -0.320972,
+          -2.0504148,
+          2.58285
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.5930083,
+          -2.9626985,
+          3.5717469
+        ],
+        [
+          -0.4526887,
+          -2.8918401,
+          3.6427698
+        ]
+      ],
+      "motionOwner": "A-L03",
+      "displayColor": "#975a2d",
+      "visualAssembly": "A-03"
+    },
+    {
+      "object": "apparel",
+      "component": 34,
+      "role": "aft cross-pin of support foot",
+      "firstVertex": 4840,
+      "vertexCount": 64,
+      "boundsLocal": [
+        [
+          0.320972,
+          -2.1006559,
+          2.5324923
+        ],
+        [
+          0.4204634,
+          -2.0504148,
+          2.58285
+        ]
+      ],
+      "boundsM": [
+        [
+          0.4526887,
+          -2.9626985,
+          3.5717469
+        ],
+        [
+          0.5930083,
+          -2.8918401,
+          3.6427698
+        ]
+      ],
+      "motionOwner": "A-R03",
+      "displayColor": "#975a2d",
+      "visualAssembly": "A-03"
+    },
+    {
+      "object": "apparel",
+      "component": 35,
+      "role": "small fixed mounting clip",
+      "firstVertex": 1027,
+      "vertexCount": 112,
+      "boundsLocal": [
+        [
+          -0.3724371,
+          -1.6787937,
+          2.6714423
+        ],
+        [
+          -0.3191069,
+          -1.603024,
+          2.7259964
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.5252735,
+          -2.3677175,
+          3.7677176
+        ],
+        [
+          -0.4500583,
+          -2.2608543,
+          3.844659
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 36,
+      "role": "small fixed mounting clip",
+      "firstVertex": 1266,
+      "vertexCount": 112,
+      "boundsLocal": [
+        [
+          0.3191069,
+          -1.6787937,
+          2.6714423
+        ],
+        [
+          0.3724371,
+          -1.603024,
+          2.7259964
+        ]
+      ],
+      "boundsM": [
+        [
+          0.4500583,
+          -2.3677175,
+          3.7677176
+        ],
+        [
+          0.5252735,
+          -2.2608543,
+          3.844659
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 37,
+      "role": "aft diagonal brace/cover",
+      "firstVertex": 924,
+      "vertexCount": 103,
+      "boundsLocal": [
+        [
+          -0.4042603,
+          -1.9918973,
+          2.739635
+        ],
+        [
+          -0.2491074,
+          -1.6257549,
+          3.8965213
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.5701559,
+          -2.8093089,
+          3.8638944
+        ],
+        [
+          -0.3513332,
+          -2.2929132,
+          5.4955302
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 38,
+      "role": "aft diagonal brace/cover",
+      "firstVertex": 1163,
+      "vertexCount": 103,
+      "boundsLocal": [
+        [
+          0.2491074,
+          -1.9918973,
+          2.739635
+        ],
+        [
+          0.4042603,
+          -1.6257549,
+          3.8965213
+        ]
+      ],
+      "boundsM": [
+        [
+          0.3513332,
+          -2.8093089,
+          3.8638944
+        ],
+        [
+          0.5701559,
+          -2.2929132,
+          5.4955302
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 39,
+      "role": "ramp tail fitting",
+      "firstVertex": 316,
+      "vertexCount": 71,
+      "boundsLocal": [
+        [
+          0.2302815,
+          -2.0011062,
+          3.626723
+        ],
+        [
+          0.2872253,
+          -1.817627,
+          4.1348461
+        ]
+      ],
+      "boundsM": [
+        [
+          0.3247817,
+          -2.8222968,
+          5.1150153
+        ],
+        [
+          0.4050935,
+          -2.5635236,
+          5.831656
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "apparel",
+      "component": 40,
+      "role": "ramp tail fitting",
+      "firstVertex": 387,
+      "vertexCount": 71,
+      "boundsLocal": [
+        [
+          -0.2872253,
+          -2.0011062,
+          3.626723
+        ],
+        [
+          -0.2302815,
+          -1.817627,
+          4.1348461
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.4050935,
+          -2.8222968,
+          5.1150153
+        ],
+        [
+          -0.3247817,
+          -2.5635236,
+          5.831656
+        ]
+      ],
+      "motionOwner": "H-01",
+      "displayColor": "#869895",
+      "visualAssembly": "H-01"
+    },
+    {
+      "object": "Back_Gear",
+      "component": 0,
+      "role": "skid shoe",
+      "firstVertex": 0,
+      "vertexCount": 202,
+      "boundsLocal": [
+        [
+          -1.2103914,
+          -2.3390389,
+          -0.9459185
+        ],
+        [
+          -0.7321682,
+          -2.125893,
+          0.1245321
+        ]
+      ],
+      "boundsM": [
+        [
+          -1.7070977,
+          -3.2989064,
+          -1.3340935
+        ],
+        [
+          -1.0326268,
+          -2.9982922,
+          0.1756361
+        ]
+      ],
+      "motionOwner": "B-L06",
+      "displayColor": "#56a4a2",
+      "visualAssembly": "B-06"
+    },
+    {
+      "object": "Back_Gear",
+      "component": 1,
+      "role": "skid shoe",
+      "firstVertex": 1295,
+      "vertexCount": 202,
+      "boundsLocal": [
+        [
+          0.7321682,
+          -2.3390389,
+          -0.9459185
+        ],
+        [
+          1.2103914,
+          -2.125893,
+          0.1245321
+        ]
+      ],
+      "boundsM": [
+        [
+          1.0326268,
+          -3.2989064,
+          -1.3340935
+        ],
+        [
+          1.7070977,
+          -2.9982922,
+          0.1756361
+        ]
+      ],
+      "motionOwner": "B-R06",
+      "displayColor": "#56a4a2",
+      "visualAssembly": "B-06"
+    },
+    {
+      "object": "Back_Gear",
+      "component": 2,
+      "role": "lower ankle/knuckle link",
+      "firstVertex": 251,
+      "vertexCount": 223,
+      "boundsLocal": [
+        [
+          -0.9962546,
+          -2.261579,
+          -0.3398777
+        ],
+        [
+          -0.8208187,
+          -1.931573,
+          -0.0302129
+        ]
+      ],
+      "boundsM": [
+        [
+          -1.4050859,
+          -3.1896594,
+          -0.4793527
+        ],
+        [
+          -1.1576567,
+          -2.7242294,
+          -0.0426113
+        ]
+      ],
+      "motionOwner": "B-L05",
+      "displayColor": "#9a6c4d",
+      "visualAssembly": "B-05"
+    },
+    {
+      "object": "Back_Gear",
+      "component": 3,
+      "role": "lower ankle/knuckle link",
+      "firstVertex": 1546,
+      "vertexCount": 223,
+      "boundsLocal": [
+        [
+          0.8208187,
+          -2.261579,
+          -0.3398777
+        ],
+        [
+          0.9962546,
+          -1.931573,
+          -0.0302129
+        ]
+      ],
+      "boundsM": [
+        [
+          1.1576567,
+          -3.1896594,
+          -0.4793527
+        ],
+        [
+          1.4050859,
+          -2.7242294,
+          -0.0426113
+        ]
+      ],
+      "motionOwner": "B-R05",
+      "displayColor": "#9a6c4d",
+      "visualAssembly": "B-05"
+    },
+    {
+      "object": "Back_Gear",
+      "component": 4,
+      "role": "main leg",
+      "firstVertex": 4,
+      "vertexCount": 145,
+      "boundsLocal": [
+        [
+          -0.9521334,
+          -2.073612,
+          -0.2589207
+        ],
+        [
+          -0.4890058,
+          -1.6206842,
+          1.2340916
+        ]
+      ],
+      "boundsM": [
+        [
+          -1.3428588,
+          -2.9245567,
+          -0.3651736
+        ],
+        [
+          -0.6896783,
+          -2.2857617,
+          1.7405237
+        ]
+      ],
+      "motionOwner": "B-L04",
+      "displayColor": "#a1ad39",
+      "visualAssembly": "B-04"
+    },
+    {
+      "object": "Back_Gear",
+      "component": 5,
+      "role": "main leg",
+      "firstVertex": 1299,
+      "vertexCount": 145,
+      "boundsLocal": [
+        [
+          0.4890058,
+          -2.073612,
+          -0.2589207
+        ],
+        [
+          0.9521334,
+          -1.6206842,
+          1.2340916
+        ]
+      ],
+      "boundsM": [
+        [
+          0.6896783,
+          -2.9245567,
+          -0.3651736
+        ],
+        [
+          1.3428588,
+          -2.2857617,
+          1.7405237
+        ]
+      ],
+      "motionOwner": "B-R04",
+      "displayColor": "#a1ad39",
+      "visualAssembly": "B-04"
+    },
+    {
+      "object": "Back_Gear",
+      "component": 6,
+      "role": "large transverse main-leg pin",
+      "firstVertex": 864,
+      "vertexCount": 313,
+      "boundsLocal": [
+        [
+          -0.630462,
+          -1.8149459,
+          1.1400789
+        ],
+        [
+          -0.4357922,
+          -1.5902014,
+          1.3896525
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.8891836,
+          -2.5597422,
+          1.6079312
+        ],
+        [
+          -0.6146275,
+          -2.2427697,
+          1.9599219
+        ]
+      ],
+      "motionOwner": "B-L04",
+      "displayColor": "#a1ad39",
+      "visualAssembly": "B-04"
+    },
+    {
+      "object": "Back_Gear",
+      "component": 7,
+      "role": "large transverse main-leg pin",
+      "firstVertex": 2159,
+      "vertexCount": 313,
+      "boundsLocal": [
+        [
+          0.4357922,
+          -1.8149459,
+          1.1400789
+        ],
+        [
+          0.630462,
+          -1.5902014,
+          1.3896525
+        ]
+      ],
+      "boundsM": [
+        [
+          0.6146275,
+          -2.5597422,
+          1.6079312
+        ],
+        [
+          0.8891836,
+          -2.2427697,
+          1.9599219
+        ]
+      ],
+      "motionOwner": "B-R04",
+      "displayColor": "#a1ad39",
+      "visualAssembly": "B-04"
+    },
+    {
+      "object": "Back_Gear",
+      "component": 8,
+      "role": "short upper clevis and pin",
+      "firstVertex": 588,
+      "vertexCount": 276,
+      "boundsLocal": [
+        [
+          -0.5579562,
+          -1.748968,
+          1.3252483
+        ],
+        [
+          -0.4019873,
+          -1.6522743,
+          1.5575698
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.7869238,
+          -2.4666891,
+          1.8690882
+        ],
+        [
+          -0.5669502,
+          -2.3303153,
+          2.1967471
+        ]
+      ],
+      "motionOwner": "B-L03",
+      "displayColor": "#5268ad",
+      "visualAssembly": "B-03"
+    },
+    {
+      "object": "Back_Gear",
+      "component": 9,
+      "role": "short upper clevis and pin",
+      "firstVertex": 1883,
+      "vertexCount": 276,
+      "boundsLocal": [
+        [
+          0.4019873,
+          -1.748968,
+          1.3252483
+        ],
+        [
+          0.5579562,
+          -1.6522743,
+          1.5575698
+        ]
+      ],
+      "boundsM": [
+        [
+          0.5669502,
+          -2.4666891,
+          1.8690882
+        ],
+        [
+          0.7869238,
+          -2.3303153,
+          2.1967471
+        ]
+      ],
+      "motionOwner": "B-R03",
+      "displayColor": "#5268ad",
+      "visualAssembly": "B-03"
+    },
+    {
+      "object": "Back_Gear",
+      "component": 10,
+      "role": "vertical mount sleeve",
+      "firstVertex": 540,
+      "vertexCount": 136,
+      "boundsLocal": [
+        [
+          -0.5139515,
+          -1.7037977,
+          1.4477038
+        ],
+        [
+          -0.4163252,
+          -1.6481944,
+          1.5455049
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.7248609,
+          -2.4029823,
+          2.0417956
+        ],
+        [
+          -0.5871719,
+          -2.3245612,
+          2.1797312
+        ]
+      ],
+      "motionOwner": "B-L02",
+      "displayColor": "#b54e6d",
+      "visualAssembly": "B-02"
+    },
+    {
+      "object": "Back_Gear",
+      "component": 11,
+      "role": "vertical mount sleeve",
+      "firstVertex": 1835,
+      "vertexCount": 136,
+      "boundsLocal": [
+        [
+          0.4163252,
+          -1.7037977,
+          1.4477038
+        ],
+        [
+          0.5139515,
+          -1.6481944,
+          1.5455049
+        ]
+      ],
+      "boundsM": [
+        [
+          0.5871719,
+          -2.4029823,
+          2.0417956
+        ],
+        [
+          0.7248609,
+          -2.3245612,
+          2.1797312
+        ]
+      ],
+      "motionOwner": "B-R02",
+      "displayColor": "#b54e6d",
+      "visualAssembly": "B-02"
+    },
+    {
+      "object": "apparel",
+      "component": 41,
+      "role": "tail ramp kick plate",
+      "sourceComponent": 0,
+      "sourceFirstVertex": 0,
+      "triangleIndices": [
+        0,
+        1,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        38,
+        39,
+        40,
+        41,
+        58,
+        59,
+        60,
+        61,
+        67,
+        68,
+        69
+      ],
+      "firstVertex": 0,
+      "vertexCount": 44,
+      "boundsLocal": [
+        [
+          -0.29556,
+          -2.1800975,
+          4.0010252
+        ],
+        [
+          0.29556,
+          -1.7925648,
+          4.4441612
+        ]
+      ],
+      "boundsM": [
+        [
+          -0.4168485,
+          -3.0747405,
+          5.6429192
+        ],
+        [
+          0.4168485,
+          -2.5281766,
+          6.2679042
+        ]
+      ],
+      "motionOwner": "H-02",
+      "displayColor": "#a64ec4",
+      "visualAssembly": "H-02"
+    }
+  ],
+  "circularFeatures": {
+    "Fuz": [
+      {
+        "component": 133,
+        "center": [
+          0.3102424,
+          -1.3189122,
+          -1.6928053
+        ],
+        "axis": [
+          0.0009946,
+          0.9981953,
+          -0.0600435
+        ],
+        "radius": 0.0968208,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 133,
+        "center": [
+          0.3103254,
+          -1.3663024,
+          -1.6899255
+        ],
+        "axis": [
+          -0.0012782,
+          0.9981532,
+          -0.0607339
+        ],
+        "radius": 0.0968918,
+        "vertices": 9,
+        "span": 159.9
+      },
+      {
+        "component": 133,
+        "center": [
+          0.4863847,
+          -1.3010114,
+          -1.6971755
+        ],
+        "axis": [
+          0.0002528,
+          0.9981919,
+          -0.0601069
+        ],
+        "radius": 0.0968561,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 133,
+        "center": [
+          0.486385,
+          -1.3846269,
+          -1.6921627
+        ],
+        "axis": [
+          0.0003331,
+          0.9982051,
+          -0.0598865
+        ],
+        "radius": 0.0968543,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 133,
+        "center": [
+          0.4864297,
+          -1.3666912,
+          -1.693254
+        ],
+        "axis": [
+          -0.0006986,
+          0.9981871,
+          -0.0601837
+        ],
+        "radius": 0.0968219,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 133,
+        "center": [
+          0.4864388,
+          -1.3189463,
+          -1.6961327
+        ],
+        "axis": [
+          0.0012803,
+          0.9982093,
+          -0.059804
+        ],
+        "radius": 0.0968305,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 134,
+        "center": [
+          0.278193,
+          -1.3007198,
+          -1.6922796
+        ],
+        "axis": [
+          0.0002562,
+          0.9981919,
+          -0.0601064
+        ],
+        "radius": 0.0968561,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 134,
+        "center": [
+          0.2781951,
+          -1.318715,
+          -1.6911779
+        ],
+        "axis": [
+          0.0006602,
+          0.9981969,
+          -0.0600212
+        ],
+        "radius": 0.0968603,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 135,
+        "center": [
+          0.2781937,
+          -1.3843354,
+          -1.6872668
+        ],
+        "axis": [
+          0.0003334,
+          0.9982052,
+          -0.059886
+        ],
+        "radius": 0.0968542,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 135,
+        "center": [
+          0.2782604,
+          -1.3663443,
+          -1.6883091
+        ],
+        "axis": [
+          -0.000134,
+          0.9982077,
+          -0.0598446
+        ],
+        "radius": 0.0968159,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 136,
+        "center": [
+          0.1737457,
+          -1.3404152,
+          -1.6898821
+        ],
+        "axis": [
+          1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius": 0.1101417,
+        "vertices": 9,
+        "span": 216.3
+      },
+      {
+        "component": 136,
+        "center": [
+          0.1929795,
+          -1.3400031,
+          -1.6899909
+        ],
+        "axis": [
+          1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius": 0.1102302,
+        "vertices": 9,
+        "span": 216.3
+      },
+      {
+        "component": 137,
+        "center": [
+          -0.293789,
+          -1.3189108,
+          -1.6927775
+        ],
+        "axis": [
+          -0.0009963,
+          0.9981953,
+          -0.0600432
+        ],
+        "radius": 0.0969237,
+        "vertices": 9,
+        "span": 159.9
+      },
+      {
+        "component": 137,
+        "center": [
+          -0.2938428,
+          -1.3663543,
+          -1.6899191
+        ],
+        "axis": [
+          0.0008392,
+          0.998176,
+          -0.0603655
+        ],
+        "radius": 0.0969589,
+        "vertices": 9,
+        "span": 159.8
+      },
+      {
+        "component": 137,
+        "center": [
+          -0.4697737,
+          -1.3010273,
+          -1.6971746
+        ],
+        "axis": [
+          0.0002224,
+          0.9981869,
+          -0.0601905
+        ],
+        "radius": 0.0968561,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 137,
+        "center": [
+          -0.4698733,
+          -1.3845851,
+          -1.692167
+        ],
+        "axis": [
+          -0.0015835,
+          0.9981907,
+          -0.0601069
+        ],
+        "radius": 0.0968354,
+        "vertices": 9,
+        "span": 160.1
+      },
+      {
+        "component": 137,
+        "center": [
+          -0.4697791,
+          -1.3666398,
+          -1.6932594
+        ],
+        "axis": [
+          0.0001693,
+          0.9982059,
+          -0.0598741
+        ],
+        "radius": 0.0968729,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 137,
+        "center": [
+          -0.4697612,
+          -1.318946,
+          -1.6961327
+        ],
+        "axis": [
+          -0.0012821,
+          0.9982093,
+          -0.059804
+        ],
+        "radius": 0.096893,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 138,
+        "center": [
+          -0.2616711,
+          -1.3007359,
+          -1.6922787
+        ],
+        "axis": [
+          0.0002249,
+          0.9981868,
+          -0.0601911
+        ],
+        "radius": 0.0968406,
+        "vertices": 9,
+        "span": 160.1
+      },
+      {
+        "component": 138,
+        "center": [
+          -0.2616154,
+          -1.3186568,
+          -1.6911595
+        ],
+        "axis": [
+          -0.0011538,
+          0.998227,
+          -0.0595111
+        ],
+        "radius": 0.0968335,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 139,
+        "center": [
+          -0.2616718,
+          -1.3843593,
+          -1.6872654
+        ],
+        "axis": [
+          0.0003785,
+          0.9982127,
+          -0.0597607
+        ],
+        "radius": 0.0968388,
+        "vertices": 9,
+        "span": 160.1
+      },
+      {
+        "component": 139,
+        "center": [
+          -0.2615221,
+          -1.3664163,
+          -1.6883256
+        ],
+        "axis": [
+          0.0008883,
+          0.9981828,
+          -0.0602518
+        ],
+        "radius": 0.0969268,
+        "vertices": 9,
+        "span": 159.9
+      },
+      {
+        "component": 140,
+        "center": [
+          -0.1571346,
+          -1.3404152,
+          -1.6898821
+        ],
+        "axis": [
+          1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius": 0.1101417,
+        "vertices": 9,
+        "span": 216.3
+      },
+      {
+        "component": 140,
+        "center": [
+          -0.1763685,
+          -1.3400774,
+          -1.6899997
+        ],
+        "axis": [
+          1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius": 0.1102069,
+        "vertices": 10,
+        "span": 234.3
+      }
+    ],
+    "nose_gear_R": [
+      {
+        "component": 1,
+        "center": [
+          1.1401522,
+          -1.8657216,
+          -3.7016441
+        ],
+        "axis": [
+          0.9399875,
+          -0.0004096,
+          0.3412087
+        ],
+        "radius": 0.1142576,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 1,
+        "center": [
+          1.2704114,
+          -1.8656825,
+          -3.6541361
+        ],
+        "axis": [
+          0.9399965,
+          -0.0,
+          0.3411841
+        ],
+        "radius": 0.1141418,
+        "vertices": 9,
+        "span": 160.1
+      },
+      {
+        "component": 1,
+        "center": [
+          1.1855039,
+          -2.0250103,
+          -3.8881497
+        ],
+        "axis": [
+          0.9398857,
+          -0.0004237,
+          0.341489
+        ],
+        "radius": 0.1142173,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 1,
+        "center": [
+          1.3557971,
+          -2.025016,
+          -3.8261878
+        ],
+        "axis": [
+          0.939857,
+          -0.0004748,
+          0.3415677
+        ],
+        "radius": 0.1142285,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 1,
+        "center": [
+          1.1202144,
+          -1.8656195,
+          -3.7087898
+        ],
+        "axis": [
+          0.9395482,
+          0.0006017,
+          0.3424162
+        ],
+        "radius": 0.1141863,
+        "vertices": 9,
+        "span": 160.1
+      },
+      {
+        "component": 1,
+        "center": [
+          1.2905067,
+          -1.8656946,
+          -3.6468667
+        ],
+        "axis": [
+          0.9395776,
+          9.62e-05,
+          0.3423359
+        ],
+        "radius": 0.1142108,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 1,
+        "center": [
+          1.3357054,
+          -2.0249736,
+          -3.8333942
+        ],
+        "axis": [
+          0.9395207,
+          0.0,
+          0.3424922
+        ],
+        "radius": 0.1142647,
+        "vertices": 9,
+        "span": 159.9
+      },
+      {
+        "component": 1,
+        "center": [
+          1.2054837,
+          -2.0249736,
+          -3.8808628
+        ],
+        "axis": [
+          0.9396247,
+          0.0,
+          0.3422068
+        ],
+        "radius": 0.1142284,
+        "vertices": 9,
+        "span": 160.0
+      },
+      {
+        "component": 3,
+        "center": [
+          1.0727396,
+          -1.8770291,
+          -3.7259643
+        ],
+        "axis": [
+          0.9397229,
+          0.0002567,
+          0.3419368
+        ],
+        "radius": 0.0883107,
+        "vertices": 18,
+        "span": 340.0
+      },
+      {
+        "component": 3,
+        "center": [
+          1.1201833,
+          -1.8770292,
+          -3.708712
+        ],
+        "axis": [
+          0.9397234,
+          0.0002601,
+          0.3419353
+        ],
+        "radius": 0.0883107,
+        "vertices": 18,
+        "span": 340.0
+      },
+      {
+        "component": 3,
+        "center": [
+          1.1201974,
+          -1.8771427,
+          -3.7087029
+        ],
+        "axis": [
+          0.939866,
+          0.0007933,
+          0.3415426
+        ],
+        "radius": 0.0468271,
+        "vertices": 13,
+        "span": 239.8
+      },
+      {
+        "component": 3,
+        "center": [
+          1.0700957,
+          -1.877106,
+          -3.726887
+        ],
+        "axis": [
+          0.9399895,
+          0.0004817,
+          0.3412029
+        ],
+        "radius": 0.0850837,
+        "vertices": 16,
+        "span": 320.0
+      },
+      {
+        "component": 3,
+        "center": [
+          1.3379018,
+          -1.8770291,
+          -3.6295072
+        ],
+        "axis": [
+          0.9397227,
+          -0.0002562,
+          0.3419375
+        ],
+        "radius": 0.0883106,
+        "vertices": 18,
+        "span": 340.0
+      },
+      {
+        "component": 3,
+        "center": [
+          1.2904583,
+          -1.8770291,
+          -3.6467594
+        ],
+        "axis": [
+          0.9397227,
+          -0.0002562,
+          0.3419375
+        ],
+        "radius": 0.0883106,
+        "vertices": 18,
+        "span": 340.0
+      },
+      {
+        "component": 3,
+        "center": [
+          1.2904441,
+          -1.8771427,
+          -3.6467685
+        ],
+        "axis": [
+          0.9398653,
+          -0.0007878,
+          0.3415444
+        ],
+        "radius": 0.046827,
+        "vertices": 13,
+        "span": 239.8
+      },
+      {
+        "component": 3,
+        "center": [
+          1.3404046,
+          -1.8770589,
+          -3.6285676
+        ],
+        "axis": [
+          0.9404972,
+          -2.19e-05,
+          0.3398015
+        ],
+        "radius": 0.0850197,
+        "vertices": 10,
+        "span": 180.0
+      },
+      {
+        "component": 10,
+        "center": [
+          0.4650493,
+          -1.3091777,
+          -1.7008979
+        ],
+        "axis": [
+          -0.0008029,
+          0.9987802,
+          -0.0493712
+        ],
+        "radius": 0.0858575,
+        "vertices": 10,
+        "span": 162.4
+      },
+      {
+        "component": 10,
+        "center": [
+          0.4650681,
+          -1.4327257,
+          -1.6884712
+        ],
+        "axis": [
+          9.49e-05,
+          0.9988275,
+          -0.0484102
+        ],
+        "radius": 0.08587,
+        "vertices": 10,
+        "span": 162.4
+      }
+    ],
+    "apparel": [
+      {
+        "component": 11,
+        "center": [
+          -0.4219155,
+          -1.5482902,
+          1.4967468
+        ],
+        "axis": [
+          0.9997611,
+          4.46e-05,
+          0.0218558
+        ],
+        "radius": 0.0951153,
+        "vertices": 12,
+        "span": 198.2
+      },
+      {
+        "component": 11,
+        "center": [
+          -0.3636647,
+          -1.5483741,
+          1.4967079
+        ],
+        "axis": [
+          0.999743,
+          -0.0005701,
+          0.0226651
+        ],
+        "radius": 0.0951615,
+        "vertices": 17,
+        "span": 288.1
+      },
+      {
+        "component": 11,
+        "center": [
+          -0.4219726,
+          -1.5485063,
+          1.4969052
+        ],
+        "axis": [
+          0.9997563,
+          -0.0007154,
+          0.0220629
+        ],
+        "radius": 0.0921795,
+        "vertices": 12,
+        "span": 197.8
+      },
+      {
+        "component": 11,
+        "center": [
+          -0.3614904,
+          -1.548379,
+          1.4961165
+        ],
+        "axis": [
+          0.9997789,
+          0.0007243,
+          0.021016
+        ],
+        "radius": 0.0920298,
+        "vertices": 19,
+        "span": 324.0
+      },
+      {
+        "component": 12,
+        "center": [
+          0.3635612,
+          -1.5483259,
+          1.4967151
+        ],
+        "axis": [
+          0.9997606,
+          -0.0002018,
+          -0.0218794
+        ],
+        "radius": 0.0951372,
+        "vertices": 15,
+        "span": 252.1
+      },
+      {
+        "component": 12,
+        "center": [
+          0.4218965,
+          -1.5483699,
+          1.4967732
+        ],
+        "axis": [
+          0.9997626,
+          -0.0002505,
+          -0.0217889
+        ],
+        "radius": 0.095195,
+        "vertices": 20,
+        "span": 342.0
+      },
+      {
+        "component": 12,
+        "center": [
+          0.421826,
+          -1.54841,
+          1.4968383
+        ],
+        "axis": [
+          0.9997774,
+          -0.0006241,
+          -0.0210889
+        ],
+        "radius": 0.0920662,
+        "vertices": 20,
+        "span": 342.0
+      },
+      {
+        "component": 12,
+        "center": [
+          0.3615004,
+          -1.5483077,
+          1.4960644
+        ],
+        "axis": [
+          0.9997774,
+          -0.0006219,
+          -0.0210905
+        ],
+        "radius": 0.0919459,
+        "vertices": 13,
+        "span": 216.2
+      },
+      {
+        "component": 13,
+        "center": [
+          -0.4285449,
+          -1.5483413,
+          1.4968987
+        ],
+        "axis": [
+          0.999625,
+          0.0011109,
+          0.0273615
+        ],
+        "radius": 0.0831722,
+        "vertices": 13,
+        "span": 216.2
+      },
+      {
+        "component": 13,
+        "center": [
+          -0.3947375,
+          -1.5484117,
+          1.4965887
+        ],
+        "axis": [
+          0.9996207,
+          -0.0004153,
+          0.0275375
+        ],
+        "radius": 0.0832886,
+        "vertices": 20,
+        "span": 342.0
+      },
+      {
+        "component": 13,
+        "center": [
+          -0.4289586,
+          -1.5493487,
+          1.4967237
+        ],
+        "axis": [
+          0.9995613,
+          0.0050161,
+          0.029191
+        ],
+        "radius": 0.0825672,
+        "vertices": 10,
+        "span": 251.9
+      },
+      {
+        "component": 13,
+        "center": [
+          -0.4293286,
+          -1.5484691,
+          1.4970414
+        ],
+        "axis": [
+          0.9996115,
+          -0.000101,
+          0.0278708
+        ],
+        "radius": 0.0817754,
+        "vertices": 16,
+        "span": 269.9
+      },
+      {
+        "component": 13,
+        "center": [
+          -0.429312,
+          -1.5483563,
+          1.4969035
+        ],
+        "axis": [
+          0.9996349,
+          0.0001452,
+          0.027021
+        ],
+        "radius": 0.0556898,
+        "vertices": 12,
+        "span": 198.3
+      },
+      {
+        "component": 13,
+        "center": [
+          -0.4354444,
+          -1.5485013,
+          1.4971613
+        ],
+        "axis": [
+          0.9996314,
+          5.26e-05,
+          0.0271484
+        ],
+        "radius": 0.0558894,
+        "vertices": 14,
+        "span": 233.7
+      },
+      {
+        "component": 13,
+        "center": [
+          -0.4354938,
+          -1.5483818,
+          1.4970983
+        ],
+        "axis": [
+          0.9996058,
+          0.000156,
+          0.0280749
+        ],
+        "radius": 0.0537289,
+        "vertices": 20,
+        "span": 341.9
+      },
+      {
+        "component": 13,
+        "center": [
+          -0.4269059,
+          -1.5483314,
+          1.4969189
+        ],
+        "axis": [
+          0.9996152,
+          0.0006499,
+          0.0277304
+        ],
+        "radius": 0.0536656,
+        "vertices": 14,
+        "span": 234.3
+      },
+      {
+        "component": 14,
+        "center": [
+          0.3948221,
+          -1.5484288,
+          1.4965903
+        ],
+        "axis": [
+          0.9995867,
+          0.0010065,
+          -0.0287315
+        ],
+        "radius": 0.0833087,
+        "vertices": 17,
+        "span": 305.9
+      },
+      {
+        "component": 14,
+        "center": [
+          0.4286303,
+          -1.5484246,
+          1.4969795
+        ],
+        "axis": [
+          0.9996057,
+          -0.0003952,
+          -0.0280768
+        ],
+        "radius": 0.0832884,
+        "vertices": 20,
+        "span": 342.0
+      },
+      {
+        "component": 14,
+        "center": [
+          0.4293429,
+          -1.5484414,
+          1.4970366
+        ],
+        "axis": [
+          0.9996106,
+          0.0002954,
+          -0.0279017
+        ],
+        "radius": 0.0817504,
+        "vertices": 18,
+        "span": 323.9
+      },
+      {
+        "component": 14,
+        "center": [
+          0.4292027,
+          -1.5484696,
+          1.4969888
+        ],
+        "axis": [
+          0.9996658,
+          -0.0018458,
+          -0.0257862
+        ],
+        "radius": 0.055823,
+        "vertices": 13,
+        "span": 216.0
+      },
+      {
+        "component": 14,
+        "center": [
+          0.4353303,
+          -1.5484994,
+          1.4971631
+        ],
+        "axis": [
+          0.9996633,
+          -0.0017887,
+          -0.0258854
+        ],
+        "radius": 0.0558874,
+        "vertices": 12,
+        "span": 197.8
+      },
+      {
+        "component": 14,
+        "center": [
+          0.435372,
+          -1.5482746,
+          1.4970237
+        ],
+        "axis": [
+          0.9996416,
+          -0.002054,
+          -0.0266925
+        ],
+        "radius": 0.053603,
+        "vertices": 12,
+        "span": 198.4
+      },
+      {
+        "component": 14,
+        "center": [
+          0.4268544,
+          -1.5482608,
+          1.4969091
+        ],
+        "axis": [
+          0.9996186,
+          -0.001709,
+          -0.0275625
+        ],
+        "radius": 0.053602,
+        "vertices": 12,
+        "span": 198.5
+      },
+      {
+        "component": 15,
+        "center": [
+          -0.5151811,
+          -1.5484498,
+          1.4975272
+        ],
+        "axis": [
+          0.9994662,
+          -0.001108,
+          0.0326514
+        ],
+        "radius": 0.0465844,
+        "vertices": 10,
+        "span": 161.8
+      },
+      {
+        "component": 15,
+        "center": [
+          -0.5134552,
+          -1.5485138,
+          1.4974905
+        ],
+        "axis": [
+          0.9996653,
+          -0.0002362,
+          0.0258697
+        ],
+        "radius": 0.0484041,
+        "vertices": 17,
+        "span": 287.8
+      },
+      {
+        "component": 15,
+        "center": [
+          -0.4254375,
+          -1.5485258,
+          1.4970478
+        ],
+        "axis": [
+          0.9995697,
+          -0.0015221,
+          0.0292928
+        ],
+        "radius": 0.0484323,
+        "vertices": 10,
+        "span": 197.6
+      },
+      {
+        "component": 16,
+        "center": [
+          0.5149111,
+          -1.5483776,
+          1.4974279
+        ],
+        "axis": [
+          0.9996359,
+          -0.0019303,
+          -0.0269117
+        ],
+        "radius": 0.0464771,
+        "vertices": 20,
+        "span": 341.9
+      },
+      {
+        "component": 16,
+        "center": [
+          0.5134552,
+          -1.5485138,
+          1.4974905
+        ],
+        "axis": [
+          0.9996653,
+          0.0002362,
+          -0.0258697
+        ],
+        "radius": 0.0484041,
+        "vertices": 17,
+        "span": 287.8
+      },
+      {
+        "component": 16,
+        "center": [
+          0.4253947,
+          -1.5484773,
+          1.4969538
+        ],
+        "axis": [
+          0.9995942,
+          0.0011004,
+          -0.028466
+        ],
+        "radius": 0.0483371,
+        "vertices": 18,
+        "span": 306.0
+      },
+      {
+        "component": 17,
+        "center": [
+          -0.4683561,
+          -1.5669496,
+          1.4974316
+        ],
+        "axis": [
+          -0.0003543,
+          0.9996534,
+          -0.0263226
+        ],
+        "radius": 0.0419322,
+        "vertices": 20,
+        "span": 341.9
+      },
+      {
+        "component": 17,
+        "center": [
+          -0.4683061,
+          -1.652862,
+          1.4969547
+        ],
+        "axis": [
+          -0.000345,
+          0.9996531,
+          -0.0263354
+        ],
+        "radius": 0.0418513,
+        "vertices": 20,
+        "span": 341.9
+      },
+      {
+        "component": 18,
+        "center": [
+          0.4682608,
+          -1.5669402,
+          1.4973168
+        ],
+        "axis": [
+          0.0012593,
+          0.9996366,
+          -0.0269274
+        ],
+        "radius": 0.041794,
+        "vertices": 13,
+        "span": 216.4
+      },
+      {
+        "component": 18,
+        "center": [
+          0.4682869,
+          -1.6528875,
+          1.4969289
+        ],
+        "axis": [
+          0.0007121,
+          0.9996661,
+          -0.0258294
+        ],
+        "radius": 0.0418202,
+        "vertices": 16,
+        "span": 270.3
+      },
+      {
+        "component": 21,
+        "center": [
+          -0.327325,
+          -2.1906956,
+          1.9728501
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.0253718,
+        "vertices": 12,
+        "span": 282.6
+      },
+      {
+        "component": 21,
+        "center": [
+          -0.4140521,
+          -2.1906291,
+          1.9728418
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          -0.0
+        ],
+        "radius": 0.0253061,
+        "vertices": 14,
+        "span": 334.2
+      },
+      {
+        "component": 22,
+        "center": [
+          0.327325,
+          -2.1905826,
+          1.9728535
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.02531,
+        "vertices": 14,
+        "span": 334.2
+      },
+      {
+        "component": 22,
+        "center": [
+          0.4140521,
+          -2.1906291,
+          1.9728418
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          -0.0
+        ],
+        "radius": 0.0253061,
+        "vertices": 14,
+        "span": 334.2
+      },
+      {
+        "component": 25,
+        "center": [
+          -0.3997725,
+          -1.923264,
+          2.5308377
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          -0.0
+        ],
+        "radius": 0.0517568,
+        "vertices": 14,
+        "span": 334.2
+      },
+      {
+        "component": 25,
+        "center": [
+          -0.5048592,
+          -1.9232467,
+          2.5307511
+        ],
+        "axis": [
+          1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius": 0.0517017,
+        "vertices": 14,
+        "span": 334.2
+      },
+      {
+        "component": 26,
+        "center": [
+          0.3997725,
+          -1.9232467,
+          2.5307511
+        ],
+        "axis": [
+          1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius": 0.0517017,
+        "vertices": 14,
+        "span": 334.2
+      },
+      {
+        "component": 26,
+        "center": [
+          0.5048592,
+          -1.923264,
+          2.5308377
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          -0.0
+        ],
+        "radius": 0.0517568,
+        "vertices": 14,
+        "span": 334.2
+      },
+      {
+        "component": 32,
+        "center": [
+          0.5221696,
+          -1.9226326,
+          2.5312656
+        ],
+        "axis": [
+          1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius": 0.0120113,
+        "vertices": 9,
+        "span": 204.5
+      },
+      {
+        "component": 32,
+        "center": [
+          -0.5112122,
+          -1.9226275,
+          2.5313845
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          -0.0
+        ],
+        "radius": 0.0509908,
+        "vertices": 14,
+        "span": 334.2
+      },
+      {
+        "component": 32,
+        "center": [
+          0.5112122,
+          -1.9226393,
+          2.531396
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          -0.0
+        ],
+        "radius": 0.0510057,
+        "vertices": 14,
+        "span": 334.2
+      },
+      {
+        "component": 32,
+        "center": [
+          -0.5221696,
+          -1.9226326,
+          2.5312656
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.0120113,
+        "vertices": 9,
+        "span": 204.5
+      },
+      {
+        "component": 32,
+        "center": [
+          0.5112122,
+          -1.9226865,
+          2.5314959
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          -0.0
+        ],
+        "radius": 0.0140726,
+        "vertices": 10,
+        "span": 230.7
+      },
+      {
+        "component": 32,
+        "center": [
+          -0.5112122,
+          -1.9226211,
+          2.5313944
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          -0.0
+        ],
+        "radius": 0.0139548,
+        "vertices": 14,
+        "span": 334.1
+      },
+      {
+        "component": 32,
+        "center": [
+          0.5067243,
+          -1.9226865,
+          2.5314959
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          -0.0
+        ],
+        "radius": 0.0140726,
+        "vertices": 10,
+        "span": 230.7
+      },
+      {
+        "component": 32,
+        "center": [
+          -0.5067243,
+          -1.9226211,
+          2.5313944
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          -0.0
+        ],
+        "radius": 0.0139548,
+        "vertices": 14,
+        "span": 334.1
+      },
+      {
+        "component": 32,
+        "center": [
+          0.5067243,
+          -1.9225816,
+          2.5313509
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.0125759,
+        "vertices": 14,
+        "span": 334.0
+      },
+      {
+        "component": 32,
+        "center": [
+          -0.5067243,
+          -1.9226318,
+          2.5314548
+        ],
+        "axis": [
+          1.0,
+          -0.0,
+          -0.0
+        ],
+        "radius": 0.0125388,
+        "vertices": 14,
+        "span": 334.1
+      },
+      {
+        "component": 33,
+        "center": [
+          -0.320972,
+          -2.075475,
+          2.5576892
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.0252729,
+        "vertices": 14,
+        "span": 334.2
+      },
+      {
+        "component": 33,
+        "center": [
+          -0.4204634,
+          -2.0755356,
+          2.5577169
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.0253392,
+        "vertices": 14,
+        "span": 334.2
+      },
+      {
+        "component": 34,
+        "center": [
+          0.320972,
+          -2.0755293,
+          2.5576788
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.02531,
+        "vertices": 14,
+        "span": 334.2
+      },
+      {
+        "component": 34,
+        "center": [
+          0.4204634,
+          -2.0755356,
+          2.5577169
+        ],
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.0253392,
+        "vertices": 14,
+        "span": 334.2
+      }
+    ],
+    "Back_Gear": [
+      {
+        "component": 6,
+        "center": [
+          -0.5836277,
+          -1.7025213,
+          1.2805216
+        ],
+        "axis": [
+          0.9705915,
+          0.0006633,
+          -0.2407315
+        ],
+        "radius": 0.1123025,
+        "vertices": 18,
+        "span": 306.0
+      },
+      {
+        "component": 6,
+        "center": [
+          -0.4652767,
+          -1.7026278,
+          1.2484696
+        ],
+        "axis": [
+          0.9650896,
+          0.011011,
+          -0.2616883
+        ],
+        "radius": 0.112375,
+        "vertices": 20,
+        "span": 342.0
+      },
+      {
+        "component": 6,
+        "center": [
+          -0.583748,
+          -1.7026076,
+          1.2806189
+        ],
+        "axis": [
+          0.9708665,
+          -0.0006751,
+          -0.23962
+        ],
+        "radius": 0.0816022,
+        "vertices": 20,
+        "span": 342.0
+      },
+      {
+        "component": 6,
+        "center": [
+          -0.6108293,
+          -1.7025994,
+          1.2878684
+        ],
+        "axis": [
+          0.9706151,
+          -0.0001414,
+          -0.2406372
+        ],
+        "radius": 0.0815862,
+        "vertices": 20,
+        "span": 342.0
+      },
+      {
+        "component": 6,
+        "center": [
+          -0.6108796,
+          -1.7025086,
+          1.2877326
+        ],
+        "axis": [
+          0.9707381,
+          -0.000124,
+          -0.2401405
+        ],
+        "radius": 0.0711089,
+        "vertices": 10,
+        "span": 162.2
+      },
+      {
+        "component": 6,
+        "center": [
+          -0.5987108,
+          -1.7026493,
+          1.2846424
+        ],
+        "axis": [
+          0.9705382,
+          0.0004782,
+          -0.2409469
+        ],
+        "radius": 0.0713025,
+        "vertices": 19,
+        "span": 324.0
+      },
+      {
+        "component": 7,
+        "center": [
+          0.5836277,
+          -1.7025213,
+          1.2805216
+        ],
+        "axis": [
+          0.9705915,
+          -0.0006633,
+          0.2407315
+        ],
+        "radius": 0.1123025,
+        "vertices": 18,
+        "span": 306.0
+      },
+      {
+        "component": 7,
+        "center": [
+          0.4653729,
+          -1.7025789,
+          1.2483947
+        ],
+        "axis": [
+          0.9652455,
+          -0.0107129,
+          0.2611252
+        ],
+        "radius": 0.1122669,
+        "vertices": 14,
+        "span": 234.1
+      },
+      {
+        "component": 7,
+        "center": [
+          0.5838113,
+          -1.7026817,
+          1.2806466
+        ],
+        "axis": [
+          0.9709006,
+          0.0015988,
+          0.2394776
+        ],
+        "radius": 0.0816692,
+        "vertices": 12,
+        "span": 197.9
+      },
+      {
+        "component": 7,
+        "center": [
+          0.6107633,
+          -1.7026397,
+          1.2878586
+        ],
+        "axis": [
+          0.9705804,
+          -0.0007607,
+          0.240776
+        ],
+        "radius": 0.0816226,
+        "vertices": 20,
+        "span": 342.0
+      },
+      {
+        "component": 7,
+        "center": [
+          0.610918,
+          -1.7025453,
+          1.2878267
+        ],
+        "axis": [
+          0.9708145,
+          0.0008376,
+          0.2398302
+        ],
+        "radius": 0.0711987,
+        "vertices": 20,
+        "span": 342.0
+      },
+      {
+        "component": 7,
+        "center": [
+          0.5986597,
+          -1.702519,
+          1.2845155
+        ],
+        "axis": [
+          0.9705046,
+          -0.0016873,
+          0.2410765
+        ],
+        "radius": 0.0711778,
+        "vertices": 14,
+        "span": 234.1
+      },
+      {
+        "component": 8,
+        "center": [
+          -0.5161908,
+          -1.7006972,
+          1.5104222
+        ],
+        "axis": [
+          0.9736622,
+          3.5e-05,
+          -0.2279954
+        ],
+        "radius": 0.048423,
+        "vertices": 13,
+        "span": 233.8
+      },
+      {
+        "component": 8,
+        "center": [
+          -0.4160034,
+          -1.7006971,
+          1.4830604
+        ],
+        "axis": [
+          0.9742052,
+          0.0012569,
+          -0.2256604
+        ],
+        "radius": 0.048423,
+        "vertices": 14,
+        "span": 251.7
+      },
+      {
+        "component": 8,
+        "center": [
+          -0.415956,
+          -1.7005267,
+          1.4831356
+        ],
+        "axis": [
+          0.9739999,
+          0.0012464,
+          -0.2265452
+        ],
+        "radius": 0.0422005,
+        "vertices": 11,
+        "span": 180.4
+      },
+      {
+        "component": 8,
+        "center": [
+          -0.5160753,
+          -1.7005774,
+          1.5104911
+        ],
+        "axis": [
+          0.9749873,
+          0.0025565,
+          -0.2222457
+        ],
+        "radius": 0.0422732,
+        "vertices": 18,
+        "span": 306.2
+      },
+      {
+        "component": 8,
+        "center": [
+          -0.5207282,
+          -1.700612,
+          1.5115764
+        ],
+        "axis": [
+          0.9745764,
+          0.0023592,
+          -0.2240429
+        ],
+        "radius": 0.0423345,
+        "vertices": 18,
+        "span": 306.1
+      },
+      {
+        "component": 8,
+        "center": [
+          -0.411351,
+          -1.7004092,
+          1.4818524
+        ],
+        "axis": [
+          0.9739969,
+          0.0012593,
+          -0.2265577
+        ],
+        "radius": 0.0421994,
+        "vertices": 11,
+        "span": 180.4
+      },
+      {
+        "component": 9,
+        "center": [
+          0.5161908,
+          -1.7006972,
+          1.5104222
+        ],
+        "axis": [
+          0.9736622,
+          -3.5e-05,
+          0.2279954
+        ],
+        "radius": 0.048423,
+        "vertices": 13,
+        "span": 233.8
+      },
+      {
+        "component": 9,
+        "center": [
+          0.4159166,
+          -1.7006984,
+          1.4830398
+        ],
+        "axis": [
+          0.9743369,
+          -0.0030977,
+          0.2250734
+        ],
+        "radius": 0.0484245,
+        "vertices": 10,
+        "span": 161.7
+      },
+      {
+        "component": 9,
+        "center": [
+          0.4161714,
+          -1.700522,
+          1.4832303
+        ],
+        "axis": [
+          0.9748939,
+          0.004134,
+          0.2226314
+        ],
+        "radius": 0.042241,
+        "vertices": 12,
+        "span": 198.3
+      },
+      {
+        "component": 9,
+        "center": [
+          0.5161673,
+          -1.7005977,
+          1.5105054
+        ],
+        "axis": [
+          0.9748035,
+          2.57e-05,
+          0.2230655
+        ],
+        "radius": 0.0422904,
+        "vertices": 20,
+        "span": 341.9
+      },
+      {
+        "component": 9,
+        "center": [
+          0.5207282,
+          -1.700612,
+          1.5115764
+        ],
+        "axis": [
+          0.9745764,
+          -0.0023592,
+          0.2240429
+        ],
+        "radius": 0.0423345,
+        "vertices": 18,
+        "span": 306.1
+      },
+      {
+        "component": 9,
+        "center": [
+          0.411351,
+          -1.7004092,
+          1.4818524
+        ],
+        "axis": [
+          0.9739969,
+          -0.0012593,
+          0.2265577
+        ],
+        "radius": 0.0421994,
+        "vertices": 11,
+        "span": 180.4
+      },
+      {
+        "component": 10,
+        "center": [
+          -0.464959,
+          -1.6495022,
+          1.4967679
+        ],
+        "axis": [
+          -0.0061982,
+          0.9996384,
+          -0.0261657
+        ],
+        "radius": 0.048677,
+        "vertices": 13,
+        "span": 216.3
+      },
+      {
+        "component": 10,
+        "center": [
+          -0.4650752,
+          -1.7024244,
+          1.4963011
+        ],
+        "axis": [
+          -0.0061985,
+          0.9996384,
+          -0.0261654
+        ],
+        "radius": 0.0486763,
+        "vertices": 13,
+        "span": 216.3
+      },
+      {
+        "component": 10,
+        "center": [
+          -0.4649768,
+          -1.6495912,
+          1.4966965
+        ],
+        "axis": [
+          -0.0083783,
+          0.9996765,
+          -0.0240137
+        ],
+        "radius": 0.0391298,
+        "vertices": 10,
+        "span": 162.5
+      },
+      {
+        "component": 10,
+        "center": [
+          -0.4649752,
+          -1.6557356,
+          1.4966894
+        ],
+        "axis": [
+          -0.005826,
+          0.9996144,
+          -0.0271516
+        ],
+        "radius": 0.0391258,
+        "vertices": 10,
+        "span": 162.5
+      },
+      {
+        "component": 11,
+        "center": [
+          0.464959,
+          -1.6495022,
+          1.4967679
+        ],
+        "axis": [
+          0.0061982,
+          0.9996384,
+          -0.0261657
+        ],
+        "radius": 0.048677,
+        "vertices": 13,
+        "span": 216.3
+      },
+      {
+        "component": 11,
+        "center": [
+          0.4650883,
+          -1.7024516,
+          1.4962898
+        ],
+        "axis": [
+          0.0067373,
+          0.9996485,
+          -0.0256404
+        ],
+        "radius": 0.048665,
+        "vertices": 13,
+        "span": 216.3
+      },
+      {
+        "component": 11,
+        "center": [
+          0.465042,
+          -1.6495667,
+          1.4968754
+        ],
+        "axis": [
+          0.0084542,
+          0.9996544,
+          -0.024893
+        ],
+        "radius": 0.0392693,
+        "vertices": 20,
+        "span": 341.9
+      },
+      {
+        "component": 11,
+        "center": [
+          0.4650403,
+          -1.6556563,
+          1.4968692
+        ],
+        "axis": [
+          0.0045255,
+          0.9995854,
+          -0.0284359
+        ],
+        "radius": 0.0392668,
+        "vertices": 14,
+        "span": 234.0
+      }
+    ]
+  },
+  "limitations": [
+    "Manual posing axes and hierarchy are separate from the production simulation; static closed linkages and collisions are not automatically solved.",
+    "Measured circle centers identify geometric pin features, not engineering tolerances. Baked sleeves/caps are sometimes skewed or non-coaxial.",
+    "Unresolved attachment markers are end-band or bounds estimates, with null axes. They must not be used as solved pivots.",
+    "Component coverage includes all four gear/ramp objects plus 14 selected Fuz guide/bracket/tongue components. Unseen U-carriage bridge/piston geometry is not synthesized."
+  ]
+}
